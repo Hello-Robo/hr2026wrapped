@@ -1,0 +1,579 @@
+// Sections 03–09 of a person's Wrapped page, built from their entry in team.js.
+// Any field that is missing renders as "To be added" so the page keeps its shape.
+
+const PENDING = 'To be added';
+const DAY = 864e5;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function pending(tag = 'p') {
+  return el(tag, 'story-pending', PENDING);
+}
+
+function section(number, title, lead, ...body) {
+  const node = el('section', 'story-section');
+  const id = 'story-' + number;
+  node.setAttribute('aria-labelledby', id);
+  const head = el('div', 'story-head');
+  head.append(el('span', 'story-num', number));
+  const heading = el('h2', null, title);
+  heading.id = id;
+  head.append(heading);
+  if (lead) head.append(el('p', 'story-lead', lead));
+  node.append(head, ...body);
+  return node;
+}
+
+function facts(pairs) {
+  const list = el('dl', 'story-facts');
+  for (const [term, value] of pairs) {
+    const row = el('div');
+    row.append(el('dt', null, term), value == null ? pending('dd') : el('dd', null, value));
+    list.append(row);
+  }
+  return list;
+}
+
+// Mock start date until team.js has the person's own `joined`.
+const MOCK_JOINED = '2025-04-01';
+
+function tenure(person) {
+  let joined = new Date((person.joined || MOCK_JOINED) + 'T00:00:00');
+  if (isNaN(joined)) joined = new Date(MOCK_JOINED + 'T00:00:00');
+  const days = Math.max(0, Math.floor((Date.now() - joined) / DAY));
+  const month = joined.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
+  const node = section('03', 'Days of being Robo', null,
+    facts([['Joined Hello Robo', month], ['Days with Hello Robo', days.toLocaleString('en-US') + ' days']]));
+  node.classList.add('story-centered', 'story-tenure');
+  node.append(dayPile(days));
+  return node;
+}
+
+// Small seeded generator, so the pile keeps its shape across resizes.
+function seeded(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// One orange dot per day. The first time the section comes into view the dots
+// drop from the top of the screen, bounce off the heading and stats (or lodge
+// in the gaps between letters) and heap up at the foot of the section. The
+// cursor pushes them around afterwards.
+function dayPile(count) {
+  const canvas = el('canvas', 'story-days');
+  canvas.setAttribute('aria-hidden', 'true');
+  const context = canvas.getContext('2d');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const hover = matchMedia('(hover: hover) and (pointer: fine)');
+  const random = seeded(count);
+  const gravity = .05, terminal = 3, bounce = .3, friction = .5, substeps = 2;
+  const reach = 32, push = 1.8;
+  let width = 0, height = 0, radius = 4, base = 0, floorZone = 0;
+  let dots = [], spawned = 0, started = false, frame = 0, age = 0, pouring = true;
+  let mask = null, coarse = null;
+  const COARSE = 8;
+  const pointer = {x: 0, y: 0, active: false};
+
+  // Grain size: the pile of `count` grains should be about `base` wide.
+  function size() {
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    const ratio = devicePixelRatio || 1;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const pile = parseFloat(getComputedStyle(canvas.parentElement).getPropertyValue('--pile')) / 100 * innerHeight || height * .34;
+    floorZone = height - pile;
+    base = Math.min(width * (width < 700 ? .9 : .6), pile / .45);
+    const cell = base / Math.max(3, Math.round(2 * Math.sqrt(1.2 * count)));
+    radius = Math.max(2, Math.min(11.9, cell * .396));
+  }
+
+  // Rasterise the section's text into a hit mask, glyph by glyph, so dots
+  // collide with the letter shapes rather than their boxes.
+  function buildMask() {
+    const host = canvas.parentElement;
+    const origin = canvas.getBoundingClientRect();
+    const off = document.createElement('canvas');
+    off.width = Math.max(1, Math.ceil(width));
+    off.height = Math.max(1, Math.ceil(height));
+    const paint = off.getContext('2d');
+    paint.fillStyle = '#000';
+    for (const pill of host.querySelectorAll('.story-num')) {
+      const box = pill.getBoundingClientRect();
+      paint.beginPath();
+      paint.roundRect(box.left - origin.left, box.top - origin.top, box.width, box.height, box.height / 2);
+      paint.fill();
+    }
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const parent = node.parentElement;
+      if (!parent || parent.closest('.story-num') || !node.textContent.trim()) continue;
+      const style = getComputedStyle(parent);
+      paint.font = style.fontStyle + ' ' + style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+      const ascent = paint.measureText('M').fontBoundingBoxAscent;
+      const text = node.textContent;
+      for (let i = 0; i < text.length; i++) {
+        if (/\s/.test(text[i])) continue;
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const box = range.getBoundingClientRect();
+        if (!box.width) continue;
+        paint.fillText(text[i], box.left - origin.left, box.top - origin.top + ascent);
+      }
+    }
+    const pixels = paint.getImageData(0, 0, off.width, off.height).data;
+    mask = new Uint8Array(off.width * off.height);
+    const cw = Math.ceil(off.width / COARSE);
+    coarse = new Uint8Array(cw * Math.ceil(off.height / COARSE));
+    for (let y = 0; y < off.height; y++) {
+      for (let x = 0; x < off.width; x++) {
+        if (pixels[(y * off.width + x) * 4 + 3] > 110) {
+          mask[y * off.width + x] = 1;
+          coarse[(y / COARSE | 0) * cw + (x / COARSE | 0)] = 1;
+        }
+      }
+    }
+    mask.w = off.width; mask.h = off.height; coarse.w = cw;
+  }
+
+  function solid(x, y) {
+    x = x | 0; y = y | 0;
+    return x >= 0 && y >= 0 && x < mask.w && y < mask.h && mask[y * mask.w + x] === 1;
+  }
+
+  function nearText(x, y) {
+    const r = radius + 1;
+    for (let cy = Math.max(0, (y - r) / COARSE | 0); cy <= (y + r) / COARSE; cy++) {
+      for (let cx = Math.max(0, (x - r) / COARSE | 0); cx <= (x + r) / COARSE; cx++) {
+        if (coarse[cy * coarse.w + cx]) return true;
+      }
+    }
+    return false;
+  }
+
+  // Push a dot out of any letter it overlaps, and bounce its velocity.
+  function collideText(dot) {
+    if (!mask || dot.y + radius < 0 || !nearText(dot.x, dot.y)) return 0;
+    let hit = 0;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      let nx = 0, ny = 0, overlap = 0;
+      const r = radius;
+      for (let oy = -r; oy <= r; oy += 1) {
+        for (let ox = -r; ox <= r; ox += 1) {
+          if (ox * ox + oy * oy > r * r) continue;
+          if (solid(dot.x + ox, dot.y + oy)) { nx -= ox; ny -= oy; overlap++; }
+        }
+      }
+      if (!overlap) break;
+      const length = Math.hypot(nx, ny) || 1;
+      nx /= length; ny /= length;
+      if (!Math.hypot(nx, ny)) ny = -1;
+      hit = Math.max(hit, -ny);
+      const depth = Math.min(r, Math.max(.2, overlap / (r * 2)));
+      // Move the previous position too, so the correction adds no velocity.
+      dot.x += nx * depth; dot.y += ny * depth;
+      dot.px += nx * depth; dot.py += ny * depth;
+      // Reflect the normal part of the velocity, damp the tangential part.
+      const vx = dot.x - dot.px, vy = dot.y - dot.py;
+      const vn = vx * nx + vy * ny;
+      if (Math.abs(vx) + Math.abs(vy) < .3) {
+        // A slow contact just stops the dot, so it can rest on a letter.
+        dot.px = dot.x; dot.py = dot.y;
+      } else if (vn < 0) {
+        const restitution = vn > -1 ? 0 : bounce;
+        const tx = vx - vn * nx, ty = vy - vn * ny;
+        dot.px = dot.x - (tx * friction - vn * restitution * nx);
+        dot.py = dot.y - (ty * friction - vn * restitution * ny);
+      }
+    }
+    return hit;
+  }
+
+  function spawn() {
+    const x = width / 2 + ((random() + random() + random()) / 3 - .5) * base * 1.1;
+    const y = -radius - random() * 40;
+    dots.push({x, y, px: x - (random() - .5) * 1.2, py: y - 1, drift: random() < .5 ? -1 : 1});
+  }
+
+  // Dots overlapping each other are pushed apart, via a spatial grid.
+  function separate() {
+    const cell = radius * 2;
+    const grid = new Map();
+    for (const dot of dots) {
+      const key = (dot.x / cell | 0) + ',' + (dot.y / cell | 0);
+      let bucket = grid.get(key);
+      if (!bucket) grid.set(key, bucket = []);
+      bucket.push(dot);
+    }
+    const min = radius * 2, min2 = min * min;
+    for (const dot of dots) {
+      const gx = dot.x / cell | 0, gy = dot.y / cell | 0;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const bucket = grid.get((gx + i) + ',' + (gy + j));
+        if (!bucket) continue;
+        for (const other of bucket) {
+          if (other === dot || (dot.asleep && other.asleep)) continue;
+          const dx = other.x - dot.x, dy = other.y - dot.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= min2 || d2 === 0) continue;
+          // A sleeping dot doesn't budge; the awake one takes the whole correction.
+          const d = Math.sqrt(d2), overlap = (min - d) / d;
+          const mine = dot.asleep ? 0 : other.asleep ? 1 : .5;
+          dot.x -= dx * overlap * mine; dot.y -= dy * overlap * mine;
+          other.x += dx * overlap * (1 - mine); other.y += dy * overlap * (1 - mine);
+          // Grains grip each other only down in the pile, so they heap there
+          // but pour off the text like sand instead of building up on it.
+          const grip = dot.y > floorZone ? .22 : .01;
+          dot.px += (dot.x - dot.px) * grip; other.px += (other.x - other.px) * grip;
+        }
+      }
+    }
+  }
+
+  // Verlet integration. A dot that has stayed still for half a second falls
+  // asleep and is frozen in place, so a settled pile never jitters; the
+  // cursor wakes the dots it reaches.
+  function step() {
+    const g = gravity / (substeps * substeps);
+    const cap = terminal / substeps;
+    for (let s = 0; s < substeps; s++) {
+      for (const dot of dots) {
+        if (pointer.active) {
+          const dx = dot.x - pointer.x, dy = dot.y - pointer.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance < reach && distance > .01) {
+            dot.asleep = false; dot.rest = 0; dot.ax = undefined;
+            const strength = (1 - distance / reach) ** 2 * push / substeps;
+            dot.x += dx / distance * strength;
+            dot.y += dy / distance * strength;
+          }
+        }
+        if (dot.asleep) continue;
+        const vx = (dot.x - dot.px) * .998;
+        const vy = Math.min(cap, (dot.y - dot.py) * .998);
+        dot.px = dot.x; dot.py = dot.y;
+        dot.x += vx; dot.y += vy + g;
+      }
+      separate();
+      for (const dot of dots) {
+        if (dot.asleep) continue;
+        // While they pour in, a dot resting on top of a letter is nudged
+        // sideways so most roll off; the rest stay for the cursor to push.
+        const upward = collideText(dot);
+        if (upward > .7 && pouring) dot.px -= dot.drift * .12 / substeps;
+        if (dot.y > height - radius) {
+          const vy = dot.y - dot.py;
+          dot.y = height - radius;
+          dot.py = dot.y + (vy > 1 ? vy * bounce : 0);
+          dot.px = dot.x - (dot.x - dot.px) * friction;
+        }
+        if (dot.x < radius) { dot.x = radius; dot.px = dot.x; }
+        if (dot.x > width - radius) { dot.x = width - radius; dot.px = dot.x; }
+      }
+    }
+    let awake = 0;
+    for (const dot of dots) {
+      if (dot.asleep) continue;
+      // Asleep once it has stayed within a pixel of one spot for half a
+      // second, even if it is still wobbling in a gap between letters.
+      if (dot.ax === undefined || Math.abs(dot.x - dot.ax) + Math.abs(dot.y - dot.ay) > 1.2) {
+        dot.ax = dot.x; dot.ay = dot.y; dot.rest = 0;
+      } else dot.rest++;
+      if (dot.rest > 30) { dot.asleep = true; dot.px = dot.x; dot.py = dot.y; }
+      else awake++;
+    }
+    return awake;
+  }
+
+  function draw() {
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = getComputedStyle(canvas).color;
+    context.beginPath();
+    for (const dot of dots) {
+      context.moveTo(dot.x + radius, dot.y);
+      context.arc(dot.x, dot.y, radius, 0, Math.PI * 2);
+    }
+    context.fill();
+  }
+
+  // About 3 seconds of dots falling in, then the simulation sleeps once
+  // everything is at rest.
+  const perFrame = Math.max(1, Math.ceil(count / 180));
+  function tick() {
+    frame = 0;
+    age++;
+    pouring = age < count / perFrame + 150;
+    for (let i = 0; i < perFrame && spawned < count; i++, spawned++) spawn();
+    const awake = step();
+    draw();
+    if (awake || spawned < count || pointer.active) frame = requestAnimationFrame(tick);
+  }
+  function wake() {
+    if (!frame && started) frame = requestAnimationFrame(tick);
+  }
+
+  // With reduced motion, the dots appear already heaped, without falling.
+  function settleInstantly() {
+    const columns = Math.max(3, Math.round(2 * Math.sqrt(1.2 * count)));
+    const cell = base / columns, rowStep = cell * .85;
+    const heights = new Array(columns).fill(0);
+    const left = (width - base) / 2;
+    dots = [];
+    for (let i = 0; i < count; i++) {
+      let column = Math.min(columns - 1, Math.floor((random() + random()) / 2 * columns));
+      for (;;) {
+        const l = column > 0 && heights[column - 1] < heights[column] - 1;
+        const r = column < columns - 1 && heights[column + 1] < heights[column] - 1;
+        if (!l && !r) break;
+        column += l && r ? (random() < .5 ? -1 : 1) : l ? -1 : 1;
+      }
+      const row = heights[column]++;
+      const x = left + (column + .5 + (random() - .5) * .5) * cell;
+      const y = height - (row + .5) * rowStep - random() * rowStep * .3;
+      dots.push({x, y, px: x, py: y});
+    }
+    spawned = count;
+    draw();
+  }
+
+  async function start() {
+    if (started) return;
+    started = true;
+    await document.fonts.ready;
+    size();
+    lastWidth = width;
+    buildMask();
+    if (reduced.matches) { settleInstantly(); return; }
+    wake();
+  }
+
+  function track(event) {
+    if (!hover.matches || reduced.matches || !started) return;
+    const box = canvas.getBoundingClientRect();
+    pointer.x = event.clientX - box.left;
+    pointer.y = event.clientY - box.top;
+    pointer.active = true;
+    wake();
+  }
+  function release() {
+    pointer.active = false;
+    wake();
+  }
+
+  const appear = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    appear.disconnect();
+    start();
+  }, {threshold: .5});
+  let lastWidth = 0;
+  const resize = new ResizeObserver(() => {
+    if (!canvas.isConnected) { resize.disconnect(); appear.disconnect(); cancelAnimationFrame(frame); return; }
+    if (!started || !canvas.clientWidth) return;
+    const scale = lastWidth ? canvas.clientWidth / lastWidth : 1;
+    size();
+    buildMask();
+    for (const dot of dots) { dot.x *= scale; dot.px *= scale; dot.asleep = false; dot.rest = 0; }
+    lastWidth = width;
+    draw();
+    wake();
+  });
+  queueMicrotask(() => {
+    const host = canvas.parentElement;
+    appear.observe(host);
+    resize.observe(canvas);
+    host.addEventListener('pointermove', track);
+    host.addEventListener('pointerleave', release);
+  });
+  return canvas;
+}
+
+// Real collaborators when team.js lists them; until then a mock of the first
+// three teammates with made-up project counts.
+const MOCK_PROJECT_COUNTS = [12, 9, 7];
+function topTeammates(person, people, setPortrait) {
+  const listed = (person.collaborators || []).map(id => people.find(p => p.id === id)).filter(Boolean);
+  const mates = listed.length ? listed.slice(0, 3) : people.filter(p => p.id !== person.id).slice(0, 3);
+  const aside = el('aside', 'story-top');
+  aside.setAttribute('aria-labelledby', 'story-top-title');
+  const title = el('h3', null, 'Top 3');
+  title.id = 'story-top-title';
+  const list = el('ol', 'story-top-list');
+  mates.forEach((mate, index) => {
+    const item = el('li');
+    const photo = el('span', 'photo story-top-photo');
+    photo.setAttribute('aria-hidden', 'true');
+    setPortrait(photo, mate);
+    const text = el('span', 'story-top-text');
+    text.append(el('strong', null, mate.name), el('span', null, listed.length ? mate.city : MOCK_PROJECT_COUNTS[index] + ' projects together'));
+    item.append(el('span', 'story-top-rank', String(index + 1).padStart(2, '0')), photo, text);
+    list.append(item);
+  });
+  aside.append(title, list);
+  return aside;
+}
+
+// Section content on the left, the top 3 list on the right.
+function split(node, aside) {
+  const main = el('div', 'story-main');
+  main.append(...node.childNodes);
+  node.classList.add('story-split');
+  node.append(main, aside);
+  return node;
+}
+
+function projects(person) {
+  const list = person.projects || [];
+  if (!list.length) return section('04', 'You had quite a year.', 'Projects, clients and industries', pending());
+  const count = (key) => new Set(list.map(item => item[key]).filter(Boolean)).size;
+  const items = el('ul', 'story-list');
+  for (const item of list) {
+    const row = el('li');
+    row.append(el('strong', null, item.name || PENDING));
+    const meta = [item.client, item.industry].filter(Boolean).join(' · ');
+    if (meta) row.append(el('span', null, meta));
+    items.append(row);
+  }
+  return section('04', 'You had quite a year.', 'Projects, clients and industries',
+    facts([['Projects', String(list.length)], ['Clients', String(count('client'))], ['Industries', String(count('industry'))]]),
+    items);
+}
+
+function highlights(person) {
+  const list = person.highlights || [];
+  const body = list.length ? el('ol', 'story-list story-numbered') : pending();
+  for (const text of list) body.append(el('li', null, text));
+  return section('05', 'You helped shape the future.', 'Most meaningful work and achievements', body);
+}
+
+function collaborators(person, people, setPortrait) {
+  return split(section('06', 'Better together.', 'Your most frequent collaborators'), topTeammates(person, people, setPortrait));
+}
+
+// Mock emojis until team.js has a person's own three.
+const MOCK_EMOJIS = ['😄', '🫠', '👹'];
+const REEL_POOL = ['😄', '🫠', '👹', '🔥', '🎉', '🤖', '💡', '🚀', '👀', '🙌', '😂', '💯', '🥲', '✨', '🍕', '🤝', '😎', '🧠', '☕', '🫡'];
+
+// Three slot-machine reels: each spins through random emojis and lands on the
+// person's own, left to right. Spins again every time the section scrolls in.
+function slotMachine(row, emojis) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const reels = emojis.map(emoji => {
+    const frame = el('span', 'story-reel');
+    const strip = el('span', 'story-reel-strip');
+    frame.append(strip);
+    row.append(frame);
+    return {emoji, strip, animation: null};
+  });
+  function fill(reel, spins) {
+    // Starts on the emoji already showing, so the spin begins without a jump.
+    const cells = spins ? [reel.emoji] : [];
+    for (let i = 0; i < spins; i++) {
+      let pick;
+      do pick = REEL_POOL[Math.floor(Math.random() * REEL_POOL.length)];
+      while (pick === reel.emoji || pick === cells[cells.length - 1]);
+      cells.push(pick);
+    }
+    cells.push(reel.emoji);
+    reel.strip.replaceChildren(...cells.map(emoji => el('span', null, emoji)));
+    return cells.length;
+  }
+  function spin() {
+    reels.forEach((reel, i) => {
+      reel.animation?.cancel();
+      const count = fill(reel, 16 + i * 6);
+      const end = `translateY(${-(count - 1) / count * 100}%)`;
+      reel.animation = reel.strip.animate([
+        {transform: 'translateY(0)', filter: 'blur(0)'},
+        {filter: 'blur(4px)', offset: .15},
+        {filter: 'blur(3px)', offset: .6},
+        {transform: end, filter: 'blur(0)'},
+      ], {duration: 1300 + i * 500, easing: 'cubic-bezier(.2, .7, .25, 1.06)', fill: 'forwards'});
+    });
+  }
+  function land() {
+    reels.forEach(reel => { reel.animation?.cancel(); fill(reel, 0); });
+  }
+  land();
+  if (reduced.matches) return;
+  const watch = new IntersectionObserver(([entry]) => {
+    if (!row.isConnected) { watch.disconnect(); return; }
+    if (entry.isIntersecting) spin();
+    else land();
+  }, {threshold: .6});
+  watch.observe(row);
+}
+function slack(person) {
+  const emojis = (person.emojis?.length ? person.emojis : MOCK_EMOJIS).slice(0, 3);
+  const stats = person.slack || {};
+  const row = el('p', 'story-emojis');
+  row.setAttribute('role', 'img');
+  row.setAttribute('aria-label', 'Your three emojis: ' + emojis.join(' '));
+  slotMachine(row, emojis);
+  const number = value => value == null ? null : Number(value).toLocaleString('en-US');
+  const node = section('07', 'Your year in emojis', null, row,
+    facts([['Messages sent', number(stats.messages)], ['Reactions given', number(stats.reactions)], ['Favourite channel', stats.channel ?? null]]));
+  node.classList.add('story-centered');
+  return node;
+}
+
+function archetype(person) {
+  const type = person.archetype;
+  if (!type?.name) return section('08', 'Your archetype.', 'Personalized employee archetype', pending());
+  return section('08', 'You’re the ' + type.name + '.', 'Personalized employee archetype',
+    type.description ? el('p', 'story-quote', type.description) : pending());
+}
+
+function closing(person) {
+  const node = section('09', '2026 wouldn’t be the same without you.', 'Closing message and shareable summary',
+    person.closing ? el('p', 'story-quote', person.closing) : pending());
+  const share = el('div', 'story-share');
+  const button = el('button', 'primary', 'Share your summary');
+  button.type = 'button';
+  const status = el('p', 'feedback');
+  status.setAttribute('role', 'status');
+  button.onclick = async () => {
+    const text = summary(person);
+    try {
+      if (navigator.share) await navigator.share({title: person.name + '’s Robo Wrapped 2026', text});
+      else { await navigator.clipboard.writeText(text); status.textContent = 'Summary copied.'; }
+    } catch (error) {
+      if (error.name !== 'AbortError') status.textContent = 'Couldn’t share. Try again.';
+    }
+  };
+  share.append(button, status);
+  node.append(share);
+  return node;
+}
+
+function summary(person) {
+  const lines = ['My Hello Robo Wrapped 2026', person.city + ', ' + person.country];
+  if (person.joined) lines.push(Math.floor((Date.now() - new Date(person.joined)) / DAY) + ' days of being Robo');
+  if (person.projects?.length) lines.push(person.projects.length + ' projects');
+  if (person.emojis?.length) lines.push('My year in emojis: ' + person.emojis.slice(0, 3).join(' '));
+  if (person.archetype?.name) lines.push('Archetype: ' + person.archetype.name);
+  return lines.join('\n');
+}
+
+export function renderStory(root, person, people, setPortrait) {
+  root.replaceChildren(
+    tenure(person),
+    projects(person),
+    highlights(person),
+    collaborators(person, people, setPortrait),
+    slack(person),
+    archetype(person),
+    closing(person)
+  );
+}

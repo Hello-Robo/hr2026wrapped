@@ -1,0 +1,6 @@
+/dist/
+.dev-bucket/
+# Password hashes for the wishes API: kept out of the public repo
+worker/verifiers.json
+*passwords*
+.DS_Store
