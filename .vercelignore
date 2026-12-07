@@ -1,0 +1,9 @@
+worker/
+dist/
+.dev-bucket/
+.openai/
+node_modules/
+.env*
+*passwords*
+.github/
+scripts/

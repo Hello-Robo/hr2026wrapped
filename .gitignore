@@ -7,3 +7,4 @@ worker/verifiers.json
 node_modules/
 .vercel/
 .env*
+.vercel
