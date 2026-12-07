@@ -4,3 +4,6 @@
 worker/verifiers.json
 *passwords*
 .DS_Store
+node_modules/
+.vercel/
+.env*
