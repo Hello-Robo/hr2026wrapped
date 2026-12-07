@@ -17,7 +17,7 @@ export const people = [
     "country": "Spain",
     "lat": 39.47,
     "lon": -0.376,
-    "tile": 0
+    "portrait": "daria.webp"
   },
   {
     "id": "hanna",
@@ -27,7 +27,7 @@ export const people = [
     "country": "Russia",
     "lat": 55.756,
     "lon": 37.617,
-    "tile": 1
+    "portrait": "hanna.webp"
   },
   {
     "id": "olya",
@@ -37,7 +37,7 @@ export const people = [
     "country": "Switzerland",
     "lat": 47.377,
     "lon": 8.542,
-    "tile": 2
+    "portrait": "olya.webp"
   },
   {
     "id": "alex",
@@ -47,7 +47,7 @@ export const people = [
     "country": "Georgia",
     "lat": 41.715,
     "lon": 44.827,
-    "tile": 3
+    "portrait": "alex.webp"
   },
   {
     "id": "lily",
@@ -57,7 +57,7 @@ export const people = [
     "country": "France",
     "lat": 43.71,
     "lon": 7.262,
-    "tile": 4
+    "portrait": "lily.webp"
   },
   {
     "id": "shak",
@@ -67,7 +67,7 @@ export const people = [
     "country": "United States",
     "lat": 40.713,
     "lon": -74.006,
-    "tile": 5
+    "portrait": "shak.webp"
   },
   {
     "id": "jessica",
@@ -77,7 +77,7 @@ export const people = [
     "country": "United States",
     "lat": 34.052,
     "lon": -118.244,
-    "tile": 6
+    "portrait": "jessica.webp"
   },
   {
     "id": "vlad",
@@ -87,6 +87,6 @@ export const people = [
     "country": "United States",
     "lat": 40.713,
     "lon": -74.006,
-    "portrait": "vlad.jpg"
+    "portrait": "vlad.webp"
   }
 ];

@@ -76,6 +76,7 @@ function dayPile(count) {
   const hover = matchMedia('(hover: hover) and (pointer: fine)');
   const random = seeded(count);
   const gravity = .05, terminal = 3, bounce = .3, friction = .5, substeps = 2;
+  const wallBounce = .75, wallNudge = .35;
   const reach = 32, push = 1.8;
   let width = 0, height = 0, radius = 4, base = 0, floorZone = 0;
   let dots = [], spawned = 0, started = false, frame = 0, age = 0, pouring = true;
@@ -95,7 +96,8 @@ function dayPile(count) {
     floorZone = height - pile;
     base = Math.min(width * (width < 700 ? .9 : .6), pile / .45);
     const cell = base / Math.max(3, Math.round(2 * Math.sqrt(1.2 * count)));
-    radius = Math.max(2, Math.min(11.9, cell * .396));
+    // 20% larger grains than the plain fit (limits scaled to match).
+    radius = 1.2 * Math.max(2, Math.min(11.9, cell * .396));
   }
 
   // Rasterise the section's text into a hit mask, glyph by glyph, so dots
@@ -119,7 +121,7 @@ function dayPile(count) {
     while (walker.nextNode()) {
       const node = walker.currentNode;
       const parent = node.parentElement;
-      if (!parent || parent.closest('.story-num') || !node.textContent.trim()) continue;
+      if (!parent || parent.closest('.story-num, .sr-only') || !node.textContent.trim()) continue;
       const style = getComputedStyle(parent);
       paint.font = style.fontStyle + ' ' + style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
       const ascent = paint.measureText('M').fontBoundingBoxAscent;
@@ -279,8 +281,15 @@ function dayPile(count) {
           dot.py = dot.y + (vy > 1 ? vy * bounce : 0);
           dot.px = dot.x - (dot.x - dot.px) * friction;
         }
-        if (dot.x < radius) { dot.x = radius; dot.px = dot.x; }
-        if (dot.x > width - radius) { dot.x = width - radius; dot.px = dot.x; }
+        // Springy side walls: a dot bounces back off a wall, and one resting
+        // against it is nudged inward, so dots can't stack into towers there.
+        for (const side of [-1, 1]) {
+          const wall = side < 0 ? radius : width - radius;
+          if ((dot.x - wall) * side <= 0) continue;
+          const vx = dot.x - dot.px;
+          dot.x = wall;
+          dot.px = dot.x + vx * wallBounce + side * wallNudge / substeps;
+        }
       }
     }
     let awake = 0;
@@ -372,11 +381,17 @@ function dayPile(count) {
     wake();
   }
 
-  const appear = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
-    appear.disconnect();
-    start();
-  }, {threshold: .5});
+  // The dots start falling once the section's headline has glitched in.
+  const appear = {
+    listen(event) {
+      if (!canvas.isConnected) { appear.disconnect(); return; }
+      if (!event.target.contains(canvas)) return;
+      appear.disconnect();
+      start();
+    },
+    disconnect() { document.removeEventListener('headline-settled', appear.listen); },
+  };
+  document.addEventListener('headline-settled', appear.listen);
   let lastWidth = 0;
   const resize = new ResizeObserver(() => {
     if (!canvas.isConnected) { resize.disconnect(); appear.disconnect(); cancelAnimationFrame(frame); return; }
@@ -391,7 +406,6 @@ function dayPile(count) {
   });
   queueMicrotask(() => {
     const host = canvas.parentElement;
-    appear.observe(host);
     resize.observe(canvas);
     host.addEventListener('pointermove', track);
     host.addEventListener('pointerleave', release);
@@ -402,35 +416,126 @@ function dayPile(count) {
 // Real collaborators when team.js lists them; until then a mock of the first
 // three teammates with made-up project counts.
 const MOCK_PROJECT_COUNTS = [12, 9, 7];
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function svg(tag, attrs, text) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+// A full circle of radius r around (200, 200), starting at 9 o'clock.
+// Clockwise runs over the top (letters stand outward); counter-clockwise runs
+// under the bottom (letters stand inward), so both read left to right.
+function arc(r, clockwise) {
+  const sweep = clockwise ? 1 : 0;
+  return `M ${200 - r},200 A ${r},${r} 0 1,${sweep} ${200 + r},200 A ${r},${r} 0 1,${sweep} ${200 - r},200`;
+}
+
+function curved(id, r, clockwise, offset, className, text) {
+  const path = svg('path', {id, d: arc(r, clockwise), fill: 'none'});
+  const label = svg('text', {class: className});
+  const along = svg('textPath', {href: '#' + id, startOffset: offset, 'text-anchor': 'middle'}, text);
+  label.append(along);
+  return [path, label];
+}
+
+// Three orbits, biggest first: the name runs over the top left, a line about
+// the two of you down the right, the rank under the bottom right.
 function topTeammates(person, people, setPortrait) {
   const listed = (person.collaborators || []).map(id => people.find(p => p.id === id)).filter(Boolean);
   const mates = listed.length ? listed.slice(0, 3) : people.filter(p => p.id !== person.id).slice(0, 3);
-  const aside = el('aside', 'story-top');
-  aside.setAttribute('aria-labelledby', 'story-top-title');
-  const title = el('h3', null, 'Top 3');
-  title.id = 'story-top-title';
-  const list = el('ol', 'story-top-list');
+  const shared = (person.projects || []).map(item => item.name).filter(Boolean);
+  const list = el('ol', 'story-orbits');
   mates.forEach((mate, index) => {
-    const item = el('li');
-    const photo = el('span', 'photo story-top-photo');
+    const item = el('li', 'story-orbit');
+    const first = mate.name.split(' ')[0];
+    const line = shared[index]
+      ? 'You two spent countless hours on ' + shared[index]
+      : 'You two shared ' + MOCK_PROJECT_COUNTS[index] + ' projects';
+    item.setAttribute('aria-label', `${index + 1}. ${mate.name}. ${line}`);
+    const id = `story-orbit-${person.id}-${index}`;
+    // Each part is its own layer: the ring, and one full-size SVG per label, so the
+    // entrance can move a label by turning its whole SVG (on the GPU) instead of
+    // repainting one big drawing every frame.
+    const layer = (...children) => {
+      const art = svg('svg', {viewBox: '0 0 400 400', 'aria-hidden': 'true', class: 'story-orbit-art'});
+      art.append(...children);
+      return art;
+    };
+    // The ring is a plain bordered circle; its entrance sweeps a mask round from 12 o'clock.
+    const ring = el('span', 'story-orbit-ring');
+    ring.setAttribute('aria-hidden', 'true');
+    const labels = [
+      layer(...curved(id + '-name', 142, true, '14%', 'story-orbit-name', first)),
+      layer(...curved(id + '-line', 172, true, '41%', 'story-orbit-line', line)),
+      layer(...curved(id + '-rank', 176, false, '36%', 'story-orbit-rank', 'N ' + (index + 1))),
+    ];
+    labels.forEach(label => label.classList.add('story-orbit-label'));
+    const photo = el('span', 'photo story-orbit-photo');
     photo.setAttribute('aria-hidden', 'true');
     setPortrait(photo, mate);
-    const text = el('span', 'story-top-text');
-    text.append(el('strong', null, mate.name), el('span', null, listed.length ? mate.city : MOCK_PROJECT_COUNTS[index] + ' projects together'));
-    item.append(el('span', 'story-top-rank', String(index + 1).padStart(2, '0')), photo, text);
+    item.append(ring, photo, ...labels);
     list.append(item);
   });
-  aside.append(title, list);
-  return aside;
+  orbitEntrance(list);
+  return list;
 }
 
-// Section content on the left, the top 3 list on the right.
-function split(node, aside) {
-  const main = el('div', 'story-main');
-  main.append(...node.childNodes);
-  node.classList.add('story-split');
-  node.append(main, aside);
-  return node;
+// Once the headline has glitched in, each orbit enters in turn, biggest first:
+// its ring draws itself from 12 o'clock, the photo grows into the middle, then
+// the name, line and rank glitch along the curve into place. It plays again
+// each time the section scrolls back in. Only the thin ring's mask repaints;
+// the photo and labels move by transform and opacity alone.
+const EASE_OUT = 'cubic-bezier(.23, 1, .32, 1)';
+function orbitEntrance(list) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  if (reduced.matches) return;
+  let playing = [];
+  list.classList.add('is-waiting');
+  const reset = () => {
+    playing.forEach(animation => animation.cancel());
+    playing = [];
+    list.classList.remove('is-entering');
+  };
+  const enter = () => {
+    reset();
+    [...list.children].forEach((item, index) => {
+      const at = index * 160;
+      playing.push(item.querySelector('.story-orbit-ring').animate(
+        [{'--sweep': '0deg'}, {'--sweep': '360deg'}],
+        {duration: 700, delay: at, easing: EASE_OUT, fill: 'backwards'}));
+      playing.push(item.querySelector('.story-orbit-photo').animate(
+        [{opacity: 0, transform: 'scale(.6)'}, {opacity: 1, transform: 'none'}],
+        {duration: 520, delay: at + 160, easing: EASE_OUT, fill: 'backwards'}));
+      item.querySelectorAll('.story-orbit-label').forEach((label, order) => {
+        // The glitch's sideways jitter, turned into a nudge along the circle.
+        const nudge = (Math.random() < .5 ? -1 : 1) * (5 + Math.random() * 5);
+        playing.push(label.animate([
+          {opacity: 0, transform: `rotate(${nudge}deg)`},
+          {opacity: 1, transform: `rotate(${-nudge * .7}deg)`, offset: .25},
+          {opacity: 1, transform: `rotate(${nudge * .3}deg)`, offset: .69},
+          {opacity: 1, transform: 'none'},
+        ].map(frame => ({...frame, easing: 'steps(1, end)'})),
+        {duration: 150 + Math.random() * 120, delay: at + 380 + order * 90, fill: 'backwards'}));
+      });
+    });
+    list.classList.remove('is-waiting');
+    list.classList.add('is-entering');
+    Promise.all(playing.map(animation => animation.finished)).then(() => list.classList.remove('is-entering'), () => {});
+  };
+  const settled = event => {
+    if (!list.isConnected) { document.removeEventListener('headline-settled', settled); return; }
+    if (event.target.contains(list)) enter();
+  };
+  document.addEventListener('headline-settled', settled);
+  // Hide them again once the section is off screen, ready for the next entrance.
+  const watch = new IntersectionObserver(([entry]) => {
+    if (!list.isConnected) { watch.disconnect(); document.removeEventListener('headline-settled', settled); return; }
+    if (!entry.isIntersecting) { reset(); list.classList.add('is-waiting'); }
+  });
+  queueMicrotask(() => watch.observe(list));
 }
 
 function projects(person) {
@@ -458,7 +563,9 @@ function highlights(person) {
 }
 
 function collaborators(person, people, setPortrait) {
-  return split(section('06', 'Better together.', 'Your most frequent collaborators'), topTeammates(person, people, setPortrait));
+  const node = section('06', 'Better together.', 'People that made your days brighter and designs prettier', topTeammates(person, people, setPortrait));
+  node.classList.add('story-together');
+  return node;
 }
 
 // Mock emojis until team.js has a person's own three.
@@ -507,11 +614,16 @@ function slotMachine(row, emojis) {
   }
   land();
   if (reduced.matches) return;
+  // Spin once the section's headline has glitched in; land again when it leaves.
+  const settled = event => {
+    if (!row.isConnected) { document.removeEventListener('headline-settled', settled); return; }
+    if (event.target.contains(row)) spin();
+  };
+  document.addEventListener('headline-settled', settled);
   const watch = new IntersectionObserver(([entry]) => {
-    if (!row.isConnected) { watch.disconnect(); return; }
-    if (entry.isIntersecting) spin();
-    else land();
-  }, {threshold: .6});
+    if (!row.isConnected) { watch.disconnect(); document.removeEventListener('headline-settled', settled); return; }
+    if (!entry.isIntersecting) land();
+  });
   watch.observe(row);
 }
 function slack(person) {

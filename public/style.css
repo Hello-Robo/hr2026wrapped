@@ -161,8 +161,8 @@ body:not([data-screen="team"]) > header { display: none; }
   width: 100%;
   aspect-ratio: 1;
   background-color: #e5e5e5;
-  background-image: url('./portraits.jpg');
-  background-size: 400% 200%;
+  background-size: cover;
+  background-position: center;
   background-repeat: no-repeat;
 }
 a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
@@ -322,7 +322,11 @@ body[data-screen="stage"] :is(.story-back, .story-card, .story-cue) { animation:
 }
 .story-hero .story-card { width: min(100%, 760px); }
 .story-cue { align-self: center; margin-top: 18px; font: 12px var(--mono); color: #6a6a6a; }
-.story-num { display: block; margin-bottom: 14px; font: 13px var(--mono); color: var(--orange); }
+/* Section numbers: an orange pill on every panel and section. */
+.story-num {
+  display: block; width: fit-content; margin-bottom: 18px; padding: 5px 11px; border-radius: 999px;
+  font: 13px/1 var(--mono); background: var(--orange); color: #fff;
+}
 .profile-photo { width: clamp(72px, 8vw, 120px); margin-bottom: 18px; border-radius: 50%; }
 #employee, .story-section h2, .story-panel h2 {
   margin: 0; font-weight: 700; letter-spacing: -.06em; line-height: .98;
@@ -352,30 +356,44 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
 .story-list li span { font-size: 15px; color: #6a6a6a; letter-spacing: 0; }
 .story-numbered { counter-reset: item; }
 .story-numbered li::before { counter-increment: item; content: counter(item, decimal-leading-zero); font: 13px var(--mono); color: var(--orange); }
-#story > .story-split { flex-direction: row; align-items: center; justify-content: space-between; gap: clamp(32px, 6vw, 96px); }
-.story-main { flex: 1 1 auto; min-width: 0; }
-.story-top { flex: 0 0 min(40%, 420px); }
-.story-top h3 { margin: 0 0 14px; font: 13px var(--mono); color: #626262; text-transform: uppercase; letter-spacing: .02em; }
-.story-top-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
-.story-top-list li { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 16px; padding: 14px 18px; border-radius: 16px; background: #f6f6f4; }
-.story-top-rank { font: 13px var(--mono); color: var(--orange); }
-.story-top-photo { width: 52px; border-radius: 50%; }
-.story-top-text { display: grid; gap: 2px; min-width: 0; }
-.story-top-text strong { font-size: clamp(18px, 1.6vw, 24px); letter-spacing: -.04em; }
-.story-top-text span { font-size: 14px; color: #6a6a6a; }
+/* 06: heading on the right, three orbits stepping down in size, text on their curves. */
+.story-together .story-head { align-self: flex-end; width: min(100%, 46%); }
+.story-orbits {
+  margin: clamp(32px, 6svh, 72px) 0 0; padding: 0; list-style: none;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: clamp(8px, 1.5vw, 24px);
+}
+.story-orbit { position: relative; flex: 0 1 auto; aspect-ratio: 1; }
+.story-orbit:nth-child(1) { width: min(40vw, 62svh); }
+.story-orbit:nth-child(2) { width: min(32vw, 50svh); }
+.story-orbit:nth-child(3) { width: min(24vw, 38svh); }
+.story-orbit-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+/* The ring: a 2px orange circle, shown through a conic mask that sweeps from
+   12 o'clock. --sweep rests at a full 360deg; the entrance animates it from 0. */
+@property --sweep { syntax: '<angle>'; inherits: false; initial-value: 360deg; }
+.story-orbit-ring {
+  position: absolute; inset: .25%; border: 2px solid var(--orange); border-radius: 50%;
+  -webkit-mask-image: conic-gradient(#000 var(--sweep), transparent 0);
+  mask-image: conic-gradient(#000 var(--sweep), transparent 0);
+}
+/* Before the entrance plays: rings undrawn, photos and labels hidden. */
+.story-orbits.is-waiting .story-orbit-ring { --sweep: 0deg; }
+.story-orbits.is-waiting :is(.story-orbit-photo, .story-orbit-label) { opacity: 0; }
+/* During the entrance each moving part gets its own GPU layer, released afterwards. */
+.story-orbits.is-entering :is(.story-orbit-art, .story-orbit-photo) { will-change: transform, opacity; }
+.story-orbit-name, .story-orbit-rank { font: 700 54px var(--sans); letter-spacing: -.04em; fill: var(--ink); }
+.story-orbit-line { font: 13px var(--sans); fill: var(--ink); }
+.story-orbit-photo { position: absolute; left: 22%; top: 22%; width: 56%; border-radius: 50%; }
 @media (max-width: 800px) {
-  #story > .story-split { flex-direction: column; align-items: stretch; justify-content: center; }
-  .story-top { flex-basis: auto; }
+  .story-together .story-head { align-self: stretch; width: auto; }
+  .story-orbits { flex-direction: column; align-items: center; gap: 24px; }
+  .story-orbit:nth-child(n) { width: min(86vw, 420px); }
 }
 .story-emojis { display: flex; gap: clamp(12px, 2vw, 28px); margin: 30px 0 0; font-size: clamp(56px, 8vw, 120px); line-height: 1; }
 .story-emojis .story-pending { font-size: clamp(18px, 1.7vw, 28px); letter-spacing: -.04em; }
 /* 07: everything centred, the number in an orange pill, three big emojis. */
 #story > .story-centered { align-items: center; text-align: center; }
 .story-centered .story-head { margin-inline: auto; }
-.story-centered .story-num {
-  display: inline-block; margin-bottom: 18px; padding: 5px 11px; border-radius: 999px;
-  background: var(--orange); color: #fff; line-height: 1;
-}
+.story-centered .story-num { margin-inline: auto; }
 .story-centered .story-emojis {
   justify-content: center; gap: clamp(24px, 6vw, 110px);
   margin: clamp(36px, 6svh, 72px) 0; font-size: min(16vw, 32svh);
@@ -597,9 +615,10 @@ body:has(#team.intro-arriving) > header,
 #profile-wishes :is(#paper-pile, #no-wishes) { margin-inline: calc(-1 * var(--inset)); }
 
 /* Each section of a person's page locks into place as you reach it. Mandatory
-   snapping still lets a section taller than the screen scroll through. */
+   snapping still lets a section taller than the screen scroll through, and
+   snap-stop keeps one fast flick from flying past several sections at once. */
 html:has(body[data-screen="stage"]) { scroll-snap-type: y mandatory; }
-#workspace :is(.story-panel, .story-section) { scroll-snap-align: start; }
+#workspace :is(.story-panel, .story-section) { scroll-snap-align: start; scroll-snap-stop: always; }
 
 /* 03: one dot per day, piled at the foot of the section. */
 #story > .story-tenure { --pile: 34svh; position: relative; padding-bottom: calc(var(--pile) + 24px); }

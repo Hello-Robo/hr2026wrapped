@@ -1,5 +1,5 @@
 import { createIntro } from './intro.js';
-import { splitGlyphs, glitchIn } from './glitch.js';
+import { splitGlyphs, glitchIn, glitchOnView } from './glitch.js';
 import landRows from './land.js';
 import { loadMap, drawDetail } from './detail-map.js';
 
@@ -7,6 +7,7 @@ import { people } from './team.js';
 import { createWheel } from './wheel.js';
 import { showWishes, clearWishes } from './wishes.js';
 import { renderStory } from './story.js';
+import { createPager } from './pager.js';
 const $ = selector => document.querySelector(selector);
 const stage = $('#stage'), sphere = $('#sphere'), canvas = $('canvas');
 const ctx = canvas.getContext('2d');
@@ -60,6 +61,13 @@ function showProfile(person) {
   setPortrait($('.profile-photo'), person);
   renderStory($('#story'), person, people, setPortrait);
   showWishes(person.name, receivedWishes);
+  // Each panel and section glitches its type in as it scrolls into view:
+  // the number chip first, then the title and subtitle, then stats and lists.
+  glitchOnView(document.querySelectorAll('#workspace :is(.story-panel, .story-section)'), [
+    {selector: '.story-num', start: 0, spread: 150},
+    {selector: ':is(h1, h2, .story-lead)', start: 80, spread: 430},
+    {selector: ':is(.story-facts dt, .story-facts dd, .story-list li:not(:has(> *)), .story-list li > *, .story-quote, p.story-pending, #no-wishes p)', start: 320, spread: 450},
+  ]);
 }
 const markers = $('#markers');
 const marks = people.map((person, index) => {
@@ -191,16 +199,9 @@ sphere.onkeydown=e=>{
   longitude+=turns[e.key][0]*step;latitude=clamp(latitude+turns[e.key][1]*step,-88,88);queue();
 };
 
+// Each teammate's own photo; a plain grey circle until they have one.
 function setPortrait(element, person) {
-  if (person.portrait) {
-    element.style.backgroundImage = 'url("./'+person.portrait+'")';
-    element.style.backgroundSize = 'cover';
-    element.style.backgroundPosition = 'center';
-  } else {
-    element.style.backgroundImage = '';
-    element.style.backgroundSize = '';
-    element.style.backgroundPosition = (person.tile % 4 * 100 / 3) + '% ' + (Math.floor(person.tile / 4) * 100) + '%';
-  }
+  element.style.backgroundImage = person.portrait ? 'url("./'+person.portrait+'")' : '';
 }
 
 const intro = createIntro($('#intro'));
@@ -213,6 +214,7 @@ function glitchHome() {
   homeGlitches = reduced.matches ? [] : homeGlyphs.map(letter => glitchIn(letter, Math.random() * 430));
 }
 const wheel = createWheel($('#team'), people, setPortrait);
+createPager(() => document.body.dataset.screen === 'stage');
 
 let unlocked = null, receivedWishes = [], recipient = null, wishId;
 let navigation = 0;

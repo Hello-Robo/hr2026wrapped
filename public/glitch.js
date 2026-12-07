@@ -63,3 +63,48 @@ export function glitchOut(letter, delay) {
     duration: glyphDuration(), delay, fill: 'forwards'
   });
 }
+
+// Text that glitches in each time its section scrolls into view, in layers:
+// each layer has its own start and spread (ms), so a chip can lead, the
+// headline follow and the stats come last. Text set since the last call (a new
+// person's name, a re-rendered section) is split afresh: old glyphs are
+// unwrapped and the screen-reader copy rebuilt first.
+const watched = new WeakMap();
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+// Once everything has settled, the section gets a 'headline-settled' event (it
+// bubbles), so its own animations can wait for the type to finish.
+const inView = new WeakSet();
+const seen = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    const section = entry.target;
+    if (!entry.isIntersecting) { inView.delete(section); continue; }
+    inView.add(section);
+    const letters = reduced.matches ? [] : watched.get(section) || [];
+    const played = letters.map(({letter, start, spread}) =>
+      glitchIn(letter, start + Math.random() * spread).finished.catch(() => {}));
+    Promise.all(played).then(() => {
+      if (inView.has(section)) section.dispatchEvent(new Event('headline-settled', {bubbles: true}));
+    });
+  }
+}, {threshold: .35});
+
+function resplit(text) {
+  text.querySelectorAll(':scope > .sr-only[data-glitch-copy]').forEach(copy => copy.remove());
+  text.querySelectorAll('.glyph').forEach(glyph => glyph.replaceWith(glyph.textContent));
+  text.normalize();
+  const letters = splitGlyphs(text, 'glyph', true);
+  text.lastElementChild.dataset.glitchCopy = '';
+  return letters;
+}
+
+export function glitchOnView(sections, layers) {
+  for (const section of sections) {
+    const letters = [];
+    for (const {selector, start, spread} of layers)
+      for (const text of section.querySelectorAll(selector))
+        for (const letter of resplit(text)) letters.push({letter, start, spread});
+    watched.set(section, letters);
+    seen.unobserve(section);
+    seen.observe(section);
+  }
+}
