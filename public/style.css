@@ -24,7 +24,7 @@
   --paper: #fafafa;
   --ink: #161616;
   --line: #d8d8d8;
-  --orange: #ff5c00;
+  --orange: #ff6b03;
   --sans: "Alliance No. 2", "Helvetica Neue", Arial, sans-serif;
   --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
   color: var(--ink);
@@ -95,7 +95,7 @@ canvas { width: 100%; height: 100%; display: block; }
 /* The ping: a thicker ring with a soft orange fill that travels further out. */
 .pin::after {
   border: 2px solid var(--orange);
-  background: rgb(255 92 0 / .22);
+  background: rgb(255 107 3 / .22);
   animation: pulse 3.4s cubic-bezier(.2,.7,.3,1) infinite var(--delay);
 }
 @keyframes pulse {
@@ -261,7 +261,7 @@ body[data-screen="gate"] main { min-height: max(100svh, 490px); }
   transition: opacity 160ms var(--ease-out);
 }
 .note-body::before { inset: 0; z-index: -1; border-radius: inherit; box-shadow: 0 9px 46px rgba(0, 0, 0, .1); }
-.note-body::after { inset: -1.5px; border: 1.5px solid #ff4c01; border-radius: 15.5px; }
+.note-body::after { inset: -1.5px; border: 1.5px solid var(--orange); border-radius: 15.5px; }
 @media (hover: hover) and (pointer: fine) {
   .note-card:hover .note-body { transform: translateY(-5px); transition-duration: 220ms; }
   .note-card:hover .note-body::before, .note-card:hover .note-body::after { opacity: 1; transition-duration: 220ms; }
@@ -356,6 +356,56 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
 .story-list li span { font-size: 15px; color: #6a6a6a; letter-spacing: 0; }
 .story-numbered { counter-reset: item; }
 .story-numbered li::before { counter-increment: item; content: counter(item, decimal-leading-zero); font: 13px var(--mono); color: var(--orange); }
+/* 04: an orange screen pinned for one stop per card. Stops are a screen apart;
+   the stage sticks while the cards rise in one by one. */
+#story > .story-year {
+  position: relative; display: block; height: calc(var(--steps) * 100svh);
+  padding: 0; background: var(--orange); color: #fff; border-top: 0;
+}
+.story-year-stage {
+  position: sticky; top: 0; height: 100svh; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center;
+  padding: clamp(72px, 11svh, 120px) clamp(14px, 1.4vw, 28px) 0;
+}
+.story-year .story-head { text-align: center; }
+.story-year .story-num { margin-inline: auto; background: #000; }
+.story-year h2 { color: #fff; }
+.story-step { position: absolute; left: 0; width: 1px; height: 100svh; pointer-events: none; }
+.story-year-grid {
+  flex: 1; width: 100%; margin-top: clamp(40px, 9svh, 110px);
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(10px, 1.3vw, 26px);
+}
+.story-year-column { position: relative; display: flex; flex-direction: column; }
+.story-year-label {
+  position: relative; z-index: 1; margin: 0; padding-top: 22px; text-align: center;
+  font: 400 13px var(--mono); letter-spacing: .04em; text-transform: uppercase; color: #fff;
+}
+/* The card fades up out of the orange and runs past the bottom of the screen. */
+.story-year-panel {
+  position: absolute; inset: 0 0 -24px; display: flex; flex-direction: column;
+  border-radius: 16px 16px 0 0;
+  background: linear-gradient(rgb(255 255 255 / 0) 0%, rgb(255 255 255 / .18) 40%, rgb(255 255 255 / .42) 100%);
+  opacity: 0; translate: 0 48px;
+  transition: opacity 420ms cubic-bezier(.23, 1, .32, 1), translate 620ms cubic-bezier(.23, 1, .32, 1);
+}
+.story-year-column.is-shown .story-year-panel { opacity: 1; translate: none; }
+.story-year-card {
+  flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+  gap: 8px; padding: 70px clamp(20px, 4vw, 90px) clamp(24px, 4svh, 40px); text-align: center;
+}
+.story-year-name { margin: 0; font: 400 clamp(28px, 3vw, 52px)/1.05 var(--sans); letter-spacing: -.01em; }
+.story-year-note { margin: 0; font-size: clamp(14px, 1.2vw, 18px); line-height: 1.3; max-width: 28ch; }
+.story-year-dots { margin: 10px 0; letter-spacing: .4em; font-size: 14px; }
+/* The white base of each card, peeking up from the bottom of the screen. */
+.story-year-foot { flex: 0 0 clamp(56px, 9svh, 110px); border-radius: 16px 16px 0 0; background: #fff; }
+@media (max-width: 800px) {
+  /* One card at a time on a phone: each new card covers the last. */
+  .story-year-grid { grid-template-columns: 1fr; }
+  .story-year-column { grid-area: 1 / 1; }
+  .story-year-label { opacity: 0; transition: opacity 300ms; }
+  .story-year-column.is-shown .story-year-label { opacity: 1; }
+  .story-year-column.is-shown:has(+ .is-shown) { visibility: hidden; }
+}
 /* 06: heading on the right, three orbits stepping down in size, text on their curves. */
 .story-together .story-head { align-self: flex-end; width: min(100%, 46%); }
 .story-orbits {
@@ -487,7 +537,7 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
 
 /* The four lines keep their baselines as they move between the storyboard shots. */
 #intro {
-  --intro-orange: #ff5000;
+  --intro-orange: #ff6b03;
   --disc: min(27.25vw, 52svh);
   --intro-type: min(6.62vw, 11svh);
   position: fixed;
@@ -608,6 +658,7 @@ body:has(#team.intro-arriving) > header,
 
 /* Home screen type, split into glyphs so it can glitch in. */
 .glyph { display: inline-block; }
+.glyph-word { white-space: nowrap; }
 .sr-only {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap;
@@ -618,7 +669,7 @@ body:has(#team.intro-arriving) > header,
    snapping still lets a section taller than the screen scroll through, and
    snap-stop keeps one fast flick from flying past several sections at once. */
 html:has(body[data-screen="stage"]) { scroll-snap-type: y mandatory; }
-#workspace :is(.story-panel, .story-section) { scroll-snap-align: start; scroll-snap-stop: always; }
+#workspace :is(.story-panel, .story-section, .story-step) { scroll-snap-align: start; scroll-snap-stop: always; }
 
 /* 03: one dot per day, piled at the foot of the section. */
 #story > .story-tenure { --pile: 34svh; position: relative; padding-bottom: calc(var(--pile) + 24px); }

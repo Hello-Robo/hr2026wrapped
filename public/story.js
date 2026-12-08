@@ -1,3 +1,5 @@
+import { splitGlyphs, glitchIn } from './glitch.js';
+
 // Sections 03–09 of a person's Wrapped page, built from their entry in team.js.
 // Any field that is missing renders as "To be added" so the page keeps its shape.
 
@@ -538,21 +540,105 @@ function orbitEntrance(list) {
   queueMicrotask(() => watch.observe(list));
 }
 
-function projects(person) {
+// Mock "year" cards until team.js has a person's own.
+const MOCK_YEAR = {
+  clients: [
+    {name: 'Geolava', note: 'Hantz or Hudson, you made it work'},
+    {name: 'Surfair', note: 'Hantz or Hudson, you made it work'},
+  ],
+  industry: {name: 'Geospatial', note: 'Looks like you loved working with maps or they loved working with you. This is the most common industry in your projects.'},
+  superpower: {name: 'Design system master chief', note: 'You’re the go to and master of design systems, no one and I mean no one can work them like you do.'},
+};
+
+// The person's clients, top industry and superpower: from `year` in team.js,
+// else worked out from their projects, else the mock.
+function yearCards(person) {
+  const own = person.year || {};
   const list = person.projects || [];
-  if (!list.length) return section('04', 'You had quite a year.', 'Projects, clients and industries', pending());
-  const count = (key) => new Set(list.map(item => item[key]).filter(Boolean)).size;
-  const items = el('ul', 'story-list');
-  for (const item of list) {
-    const row = el('li');
-    row.append(el('strong', null, item.name || PENDING));
-    const meta = [item.client, item.industry].filter(Boolean).join(' · ');
-    if (meta) row.append(el('span', null, meta));
-    items.append(row);
+  const clients = own.clients
+    || (list.length ? [...new Set(list.map(item => item.client).filter(Boolean))].map(name => ({name})) : MOCK_YEAR.clients);
+  let industry = own.industry;
+  if (!industry && list.length) {
+    const tally = new Map();
+    for (const item of list) if (item.industry) tally.set(item.industry, (tally.get(item.industry) || 0) + 1);
+    const top = [...tally].sort((x, y) => y[1] - x[1])[0];
+    if (top) industry = {name: top[0], note: 'The most common industry in your projects.'};
   }
-  return section('04', 'You had quite a year.', 'Projects, clients and industries',
-    facts([['Projects', String(list.length)], ['Clients', String(count('client'))], ['Industries', String(count('industry'))]]),
-    items);
+  return [
+    {label: 'Clients', entries: clients.slice(0, 3)},
+    {label: 'Industries', entries: [industry || MOCK_YEAR.industry]},
+    {label: 'Your superpower', entries: [own.superpower || MOCK_YEAR.superpower]},
+  ];
+}
+
+// 04: an orange screen that stays pinned while you scroll through it. The first
+// stop shows the title and three labels; each further stop raises one card.
+function projects(person) {
+  const cards = yearCards(person);
+  const node = section('04', 'What a year it was', null);
+  node.classList.add('story-year');
+  node.style.setProperty('--steps', cards.length + 1);
+  const stage = el('div', 'story-year-stage');
+  stage.append(...node.childNodes);
+  const grid = el('div', 'story-year-grid');
+  for (const {label, entries} of cards) {
+    const column = el('div', 'story-year-column');
+    const body = el('div', 'story-year-card');
+    entries.forEach((entry, index) => {
+      if (index) body.append(el('span', 'story-year-dots', '•●•'));
+      body.append(el('p', 'story-year-name', entry.name), entry.note ? el('p', 'story-year-note', entry.note) : '');
+    });
+    const card = el('div', 'story-year-panel');
+    card.append(body, el('span', 'story-year-foot'));
+    column.append(el('h3', 'story-year-label', label), card);
+    grid.append(column);
+  }
+  stage.append(grid);
+  node.append(stage);
+  // Invisible scroll stops, one screen apart, so snapping and the pager stop at each card.
+  for (let i = 1; i <= cards.length; i++) {
+    const stop = el('span', 'story-step');
+    stop.style.top = (i * 100) + 'svh';
+    node.append(stop);
+  }
+  yearReveal(node, grid);
+  return node;
+}
+
+// Shows as many cards as stops scrolled past; each one rises in, then its
+// type glitches in. Scrolling back hides them again.
+function yearReveal(node, grid) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const columns = [...grid.children];
+  let shown = 0, frame = 0;
+  const update = () => {
+    frame = 0;
+    if (!node.isConnected) { removeEventListener('scroll', queue); return; }
+    const passed = Math.round(-node.getBoundingClientRect().top / innerHeight);
+    const next = Math.max(0, Math.min(columns.length, passed));
+    if (next === shown) return;
+    columns.forEach((column, index) => {
+      const visible = index < next;
+      const card = column.querySelector('.story-year-panel');
+      if (visible === column.classList.contains('is-shown')) return;
+      column.classList.toggle('is-shown', visible);
+      if (visible && !reduced.matches)
+        for (const letter of splitOnce(card)) glitchIn(letter, 260 + Math.random() * 380);
+    });
+    shown = next;
+  };
+  const queue = () => { if (!frame) frame = requestAnimationFrame(update); };
+  addEventListener('scroll', queue, {passive: true});
+  queueMicrotask(update);
+}
+
+// The card's text split into glyphs the first time it is shown.
+function splitOnce(card) {
+  if (!card.dataset.split) {
+    card.dataset.split = '1';
+    for (const text of card.querySelectorAll('.story-year-name, .story-year-note')) splitGlyphs(text, 'glyph', true);
+  }
+  return card.querySelectorAll('.glyph');
 }
 
 function highlights(person) {

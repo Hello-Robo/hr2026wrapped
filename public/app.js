@@ -66,7 +66,7 @@ function showProfile(person) {
   glitchOnView(document.querySelectorAll('#workspace :is(.story-panel, .story-section)'), [
     {selector: '.story-num', start: 0, spread: 150},
     {selector: ':is(h1, h2, .story-lead)', start: 80, spread: 430},
-    {selector: ':is(.story-facts dt, .story-facts dd, .story-list li:not(:has(> *)), .story-list li > *, .story-quote, p.story-pending, #no-wishes p)', start: 320, spread: 450},
+    {selector: ':is(.story-year-label, .story-facts dt, .story-facts dd, .story-list li:not(:has(> *)), .story-list li > *, .story-quote, p.story-pending, #no-wishes p)', start: 320, spread: 450},
   ]);
 }
 const markers = $('#markers');

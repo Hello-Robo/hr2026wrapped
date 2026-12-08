@@ -2,6 +2,8 @@
 // leave a field out and the page shows "To be added" in its place.
 //   joined:        "2024-11-20"  first day at Hello Robo (counts days of being Robo)
 //   projects:      [{ "name": "…", "client": "…", "industry": "…" }]
+//   year:          { "clients": [{ "name": "…", "note": "…" }], "industry": { "name": "…", "note": "…" },
+//                    "superpower": { "name": "…", "note": "…" } }  section 04's cards
 //   highlights:    ["Most meaningful work or achievement", …]
 //   collaborators: ["hanna", "vlad", "olya"]  top 3 teammate ids, most frequent first
 //   emojis:        ["🚀", "☕", "🎉"]

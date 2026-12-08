@@ -12,14 +12,20 @@ export function splitGlyphs(root, className, hideFromReaders = false) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
+  // Each word's glyphs sit in a no-wrap span, so a line only breaks between words.
   for (const node of nodes) {
-    node.replaceWith(...Array.from(node.textContent, character => {
-      if (/\s/.test(character)) return document.createTextNode(character);
-      const span = document.createElement('span');
-      span.className = className;
-      span.textContent = character;
-      if (hideFromReaders) span.setAttribute('aria-hidden', 'true');
-      return span;
+    node.replaceWith(...node.textContent.split(/(\s+)/).filter(Boolean).map(part => {
+      if (/^\s+$/.test(part)) return document.createTextNode(part);
+      const word = document.createElement('span');
+      word.className = 'glyph-word';
+      for (const character of part) {
+        const span = document.createElement('span');
+        span.className = className;
+        span.textContent = character;
+        if (hideFromReaders) span.setAttribute('aria-hidden', 'true');
+        word.append(span);
+      }
+      return word;
     }));
   }
   if (hideFromReaders) {
@@ -77,7 +83,11 @@ const inView = new WeakSet();
 const seen = new IntersectionObserver(entries => {
   for (const entry of entries) {
     const section = entry.target;
-    if (!entry.isIntersecting) { inView.delete(section); continue; }
+    // In view once it fills a third of the screen (a section taller than the
+    // screen, like 04, can never be a third visible by its own height).
+    const seenEnough = entry.isIntersecting && entry.intersectionRect.height >= entry.rootBounds.height * .35;
+    if (!seenEnough) { if (!entry.isIntersecting) inView.delete(section); continue; }
+    if (inView.has(section)) continue;
     inView.add(section);
     const letters = reduced.matches ? [] : watched.get(section) || [];
     const played = letters.map(({letter, start, spread}) =>
@@ -86,11 +96,11 @@ const seen = new IntersectionObserver(entries => {
       if (inView.has(section)) section.dispatchEvent(new Event('headline-settled', {bubbles: true}));
     });
   }
-}, {threshold: .35});
+}, {threshold: Array.from({length: 21}, (_, i) => i / 20)});
 
 function resplit(text) {
   text.querySelectorAll(':scope > .sr-only[data-glitch-copy]').forEach(copy => copy.remove());
-  text.querySelectorAll('.glyph').forEach(glyph => glyph.replaceWith(glyph.textContent));
+  text.querySelectorAll('.glyph-word, .glyph').forEach(glyph => glyph.isConnected && glyph.replaceWith(glyph.textContent));
   text.normalize();
   const letters = splitGlyphs(text, 'glyph', true);
   text.lastElementChild.dataset.glitchCopy = '';

@@ -12,8 +12,11 @@ export function createPager(isActive) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let moving = false, travel = 0, quietTimer = 0, settleTimer = 0;
 
-  const sections = () => [...document.querySelectorAll('#workspace :is(.story-panel, .story-section)')]
+  // Sections, plus the stops inside a pinned section (04's cards), in page order.
+  const sections = () => [...document.querySelectorAll('#workspace :is(.story-panel, .story-section, .story-step)')]
     .filter(node => node.offsetParent !== null);
+  // A pinned section is walked stop by stop, never scrolled through freely.
+  const stepped = node => node.matches('.story-step') || !!node.querySelector(':scope > .story-step');
 
   // The section whose top is nearest the top of the screen.
   function currentIndex(list) {
@@ -50,7 +53,7 @@ export function createPager(isActive) {
 
     // Let a tall section scroll natively until its far edge is on screen.
     const inside = direction > 0 ? rect.bottom > innerHeight + 2 : rect.top < -2;
-    if (!moving && rect.height > innerHeight + 2 && inside) return;
+    if (!moving && rect.height > innerHeight + 2 && inside && !stepped(list[index])) return;
 
     event.preventDefault();
     // A gesture lasts until the wheel goes quiet, so momentum can't trigger a second move.
