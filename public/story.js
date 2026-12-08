@@ -623,7 +623,7 @@ function yearReveal(node, grid) {
       if (visible === column.classList.contains('is-shown')) return;
       column.classList.toggle('is-shown', visible);
       if (visible && !reduced.matches)
-        for (const letter of splitOnce(card)) glitchIn(letter, 260 + Math.random() * 380);
+        for (const letter of splitOnce(card)) glitchIn(letter, 720 + Math.random() * 380);
     });
     shown = next;
   };
@@ -641,15 +641,8 @@ function splitOnce(card) {
   return card.querySelectorAll('.glyph');
 }
 
-function highlights(person) {
-  const list = person.highlights || [];
-  const body = list.length ? el('ol', 'story-list story-numbered') : pending();
-  for (const text of list) body.append(el('li', null, text));
-  return section('05', 'You helped shape the future.', 'Most meaningful work and achievements', body);
-}
-
 function collaborators(person, people, setPortrait) {
-  const node = section('06', 'Better together.', 'People that made your days brighter and designs prettier', topTeammates(person, people, setPortrait));
+  const node = section('05', 'Better together.', 'People that made your days brighter and designs prettier', topTeammates(person, people, setPortrait));
   node.classList.add('story-together');
   return node;
 }
@@ -720,21 +713,81 @@ function slack(person) {
   row.setAttribute('aria-label', 'Your three emojis: ' + emojis.join(' '));
   slotMachine(row, emojis);
   const number = value => value == null ? null : Number(value).toLocaleString('en-US');
-  const node = section('07', 'Your year in emojis', null, row,
+  const node = section('06', 'Your year in emojis', null, row,
     facts([['Messages sent', number(stats.messages)], ['Reactions given', number(stats.reactions)], ['Favourite channel', stats.channel ?? null]]));
   node.classList.add('story-centered');
   return node;
 }
 
+// Placeholder until real archetypes are written for each person.
+const MOCK_ARCHETYPE = {
+  name: 'Cat loving robot C-130',
+  description: 'This year you’ve done outstanding work in design but the best part was having a cat by your side.',
+  image: 'archetype-robot.webp'
+};
+
 function archetype(person) {
-  const type = person.archetype;
-  if (!type?.name) return section('08', 'Your archetype.', 'Personalized employee archetype', pending());
-  return section('08', 'You’re the ' + type.name + '.', 'Personalized employee archetype',
-    type.description ? el('p', 'story-quote', type.description) : pending());
+  const type = person.archetype?.name ? {...MOCK_ARCHETYPE, ...person.archetype} : MOCK_ARCHETYPE;
+  const node = section('07', 'Your archetype is ready', null, archetypeCard(person, type));
+  node.classList.add('story-archetype');
+  return node;
+}
+
+// A printed card on a black table: it tilts toward the pointer with a soft
+// glare, and is dealt in once the headline has glitched in.
+function archetypeCard(person, type) {
+  const card = el('div', 'arch-card is-waiting');
+  card.tabIndex = 0;
+  card.setAttribute('role', 'group');
+  card.setAttribute('aria-label', 'Archetype card: ' + type.name);
+  const tilt = el('div', 'arch-tilt');
+  const face = el('div', 'arch-face');
+  const art = el('img', 'arch-art');
+  art.src = type.image;
+  art.alt = '';
+  art.decoding = 'async';
+  face.append(el('span', 'arch-owner', person.name), el('span', 'arch-year', '2026'),
+    el('p', 'arch-name', type.name), el('p', 'arch-desc', type.description || ''), art,
+    el('span', 'arch-texture'), el('span', 'arch-texture'));
+  tilt.append(face, el('span', 'arch-glare'));
+  card.append(tilt);
+
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const fine = matchMedia('(hover: hover)');
+  card.addEventListener('pointermove', event => {
+    if (reduced.matches || event.pointerType === 'touch' && !fine.matches && event.buttons === 0) return;
+    const box = card.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width, y = (event.clientY - box.top) / box.height;
+    card.style.setProperty('--rx', ((.5 - y) * 22).toFixed(2) + 'deg');
+    card.style.setProperty('--ry', ((x - .5) * 26).toFixed(2) + 'deg');
+    card.style.setProperty('--mx', (x * 100).toFixed(1) + '%');
+    card.style.setProperty('--my', (y * 100).toFixed(1) + '%');
+    card.classList.add('is-held');
+  });
+  const rest = () => {
+    card.classList.remove('is-held');
+    for (const name of ['--rx', '--ry', '--mx', '--my']) card.style.removeProperty(name);
+  };
+  card.addEventListener('pointerleave', rest);
+  card.addEventListener('pointercancel', rest);
+
+  // Dealt in after the headline settles; picked back up when the section leaves.
+  const settled = event => {
+    if (!card.isConnected) { document.removeEventListener('headline-settled', settled); return; }
+    if (event.target.contains(card)) card.classList.remove('is-waiting');
+  };
+  document.addEventListener('headline-settled', settled);
+  const watch = new IntersectionObserver(([entry]) => {
+    if (!card.isConnected) { watch.disconnect(); document.removeEventListener('headline-settled', settled); return; }
+    if (!entry.isIntersecting) { card.classList.add('is-waiting'); rest(); }
+  });
+  watch.observe(card);
+  if (reduced.matches) card.classList.remove('is-waiting');
+  return card;
 }
 
 function closing(person) {
-  const node = section('09', '2026 wouldn’t be the same without you.', 'Closing message and shareable summary',
+  const node = section('08', '2026 wouldn’t be the same without you.', 'Closing message and shareable summary',
     person.closing ? el('p', 'story-quote', person.closing) : pending());
   const share = el('div', 'story-share');
   const button = el('button', 'primary', 'Share your summary');
@@ -768,7 +821,6 @@ export function renderStory(root, person, people, setPortrait) {
   root.replaceChildren(
     tenure(person),
     projects(person),
-    highlights(person),
     collaborators(person, people, setPortrait),
     slack(person),
     archetype(person),

@@ -345,7 +345,7 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
   border-top: 1px solid var(--line);
   background: #fff;
 }
-/* 03–09 each fill the screen; min-height so long content still grows. */
+/* 03–08 each fill the screen; min-height so long content still grows. */
 #story > .story-section {
   min-height: 100svh; box-sizing: border-box;
   display: flex; flex-direction: column; justify-content: center;
@@ -380,15 +380,24 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
   position: relative; z-index: 1; margin: 0; padding-top: 22px; text-align: center;
   font: 400 13px var(--mono); letter-spacing: .04em; text-transform: uppercase; color: #fff;
 }
-/* The card fades up out of the orange and runs past the bottom of the screen. */
-.story-year-panel {
-  position: absolute; inset: 0 0 -24px; display: flex; flex-direction: column;
-  border-radius: 16px 16px 0 0;
+/* Each card builds up in three beats: the white base rises from the bottom of
+   the screen, the gradient grows up out of it, then the text glitches in. */
+.story-year-panel { position: absolute; inset: 0 0 -24px; display: flex; flex-direction: column; }
+.story-year-panel::before {
+  content: ''; position: absolute; inset: 0; border-radius: 16px 16px 0 0;
   background: linear-gradient(rgb(255 255 255 / 0) 0%, rgb(255 255 255 / .18) 40%, rgb(255 255 255 / .42) 100%);
-  opacity: 0; translate: 0 48px;
-  transition: opacity 420ms cubic-bezier(.23, 1, .32, 1), translate 620ms cubic-bezier(.23, 1, .32, 1);
+  clip-path: inset(100% 0 0 0 round 16px 16px 0 0);
+  transition: clip-path 260ms ease-in;
 }
-.story-year-column.is-shown .story-year-panel { opacity: 1; translate: none; }
+.story-year-column.is-shown .story-year-panel::before {
+  clip-path: inset(0 0 0 0 round 16px 16px 0 0);
+  transition: clip-path 720ms cubic-bezier(.23, 1, .32, 1) 200ms;
+}
+.story-year-panel > * { position: relative; }
+.story-year-foot { translate: 0 110%; transition: translate 260ms ease-in; }
+.story-year-column.is-shown .story-year-foot { translate: none; transition: translate 520ms cubic-bezier(.23, 1, .32, 1); }
+.story-year-panel .story-year-card { opacity: 0; transition: opacity 160ms; }
+.story-year-column.is-shown .story-year-card { opacity: 1; transition: opacity 240ms 700ms; }
 .story-year-card {
   flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
   gap: 8px; padding: 70px clamp(20px, 4vw, 90px) clamp(24px, 4svh, 40px); text-align: center;
@@ -458,13 +467,79 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
 .story-reel-strip > span { display: flex; align-items: center; justify-content: center; height: 1.25em; }
 .story-quote { max-width: 760px; margin: 28px 0 0; font-size: clamp(22px, 2.4vw, 38px); line-height: 1.2; letter-spacing: -.04em; }
 .story-share { margin-top: 36px; }
-#profile-wishes { background: #f5f5f3; padding-bottom: 0; }
+/* 07: the archetype, a printed card on a black table (Figma "Shot 20"). */
+#story > .story-archetype {
+  position: relative; background: #000; color: #fff; border-top-color: #000; overflow: clip;
+  flex-direction: row; align-items: center; justify-content: space-between; gap: 4vw;
+  padding-block: clamp(56px, 8svh, 100px);
+}
+.story-archetype .story-head { align-self: flex-start; margin-top: 6svh; flex: 0 1 auto; max-width: 44vw; }
+.story-archetype h2 { max-width: 7em; }
+.arch-card {
+  --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 30%;
+  flex: 0 0 auto; margin-right: 5vw;
+  width: min(46vw, (100svh - 150px) * .862); aspect-ratio: 585 / 679;
+  container-type: inline-size; perspective: 1400px; outline: none; cursor: grab;
+  transition: opacity 500ms cubic-bezier(.23, 1, .32, 1), translate 900ms cubic-bezier(.23, 1, .32, 1), rotate 900ms cubic-bezier(.23, 1, .32, 1);
+}
+.arch-card.is-waiting { opacity: 0; translate: 0 90px; rotate: 8deg; transition-duration: 0s; }
+.arch-tilt {
+  position: relative; height: 100%; border-radius: 3.4cqw; transform-style: preserve-3d;
+  transform: rotate(-3.05deg) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 700ms cubic-bezier(.23, 1, .32, 1);
+  animation: arch-float 6s ease-in-out infinite;
+}
+.arch-card.is-held .arch-tilt { transition: transform 120ms linear; animation-play-state: paused; }
+.arch-card:focus-visible .arch-tilt { outline: 2px solid var(--orange); outline-offset: 8px; }
+@keyframes arch-float { 50% { translate: 0 -8px; } }
+.arch-face {
+  position: absolute; inset: 0; overflow: clip; border-radius: inherit;
+  border: 3px solid #454545; color: #000; text-align: left;
+  background: linear-gradient(175.3deg, #eee 2.9%, #fff 97.5%);
+  box-shadow: 108px 137px 70px rgb(120 120 120 / .01), 61px 77px 59px rgb(120 120 120 / .05),
+    27px 34px 44px rgb(120 120 120 / .08), 7px 9px 24px rgb(120 120 120 / .09);
+}
+.arch-owner, .arch-year {
+  position: absolute; top: 6.3cqw; font: 400 2.4cqw/1.2 var(--mono); color: #ff4c01; text-transform: uppercase;
+}
+.arch-owner { left: 8.9cqw; }
+.arch-year { right: 8.9cqw; }
+.arch-name {
+  position: absolute; left: 8.9cqw; top: 11.45cqw; width: 62cqw; margin: 0;
+  font-size: 9.57cqw; line-height: 1.1; font-weight: 700; letter-spacing: -.01em;
+  -webkit-text-stroke: .03em currentColor;
+}
+.arch-desc { position: absolute; left: 8.9cqw; top: 34.7cqw; width: 55.6cqw; margin: 0; font-size: 3.08cqw; line-height: 1.2; }
+/* The illustration's square, cropped to its lower three quarters like the design. */
+.arch-art {
+  position: absolute; left: -16.2cqw; top: 11.2cqw; width: 134.6cqw; aspect-ratio: 1; clip-path: inset(26.4% 0 0 0);
+  mix-blend-mode: multiply; pointer-events: none; user-select: none;
+}
+.arch-texture {
+  position: absolute; inset: -.6% -20.7% .4% -.5%; pointer-events: none; mix-blend-mode: hard-light;
+  background: url('./card-texture.webp') center / cover;
+}
+.arch-glare {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / .6), transparent 50%);
+  mix-blend-mode: soft-light; opacity: 0; transition: opacity 400ms;
+}
+.arch-card.is-held .arch-glare { opacity: 1; }
+@media (max-width: 760px) {
+  #story > .story-archetype { flex-direction: column; align-items: flex-start; }
+  .story-archetype .story-head { margin-top: 0; }
+  .arch-card { align-self: center; margin-right: 0; width: min(84vw, (100svh - 300px) * .862); }
+}
+/* The whole wishes section is the grey table the paper balls lie on. */
+#profile-wishes {
+  padding-bottom: 0;
+  background: linear-gradient(174deg,#d8d8d4 0%,#e3e3df 22%,#f0f0ed 80%);
+  box-shadow: inset 0 1px 0 #0000000a, inset 0 24px 40px -28px #0000002e;
+}
 #profile-wishes .story-head { margin-bottom: 36px; }
 #paper-pile, #no-wishes {
   position: relative;
   isolation: isolate;
-  background: linear-gradient(174deg,#d8d8d4 0%,#e3e3df 22%,#f0f0ed 80%);
-  box-shadow: inset 0 1px 0 #0000000a;
 }
 #paper-pile { overflow: clip; }
 #paper-pile:empty { display: none; }
@@ -545,7 +620,6 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
   z-index: 5;
   overflow: hidden;
   isolation: isolate;
-  background: #fff;
   color: #000;
 }
 .intro-center { position: absolute; inset: 0; display: grid; place-items: center; }
@@ -676,3 +750,16 @@ html:has(body[data-screen="stage"]) { scroll-snap-type: y mandatory; }
 .story-days { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--orange); pointer-events: none; }
 .story-tenure .story-facts { text-align: center; gap: 16px clamp(40px, 9vw, 130px); }
 .story-tenure .story-facts dd { font-size: clamp(24px, 2.4vw, 44px); }
+
+/* Team wheel ⇄ password screen. */
+html[data-flow]::view-transition-old(root) { animation: 380ms cubic-bezier(.4, 0, 1, 1) both flow-out; }
+html[data-flow]::view-transition-new(root) { animation: 640ms cubic-bezier(.23, 1, .32, 1) 160ms both flow-in; }
+html[data-flow]::view-transition-group(chosen-avatar) { animation: none; z-index: 2; }
+html[data-flow]::view-transition-old(chosen-avatar) { animation: 620ms cubic-bezier(.23, 1, .32, 1) both avatar-dive; }
+@keyframes flow-out { to { opacity: 0; transform: scale(1.06); } }
+@keyframes flow-in { from { opacity: 0; transform: scale(.97); } }
+@keyframes avatar-dive { 60% { opacity: 1; } to { opacity: 0; transform: scale(1.6); } }
+html[data-flow="to-team"]::view-transition-old(root) { animation-name: flow-back-out; }
+html[data-flow="to-team"]::view-transition-new(root) { animation-name: flow-back-in; }
+@keyframes flow-back-out { to { opacity: 0; transform: scale(.97); } }
+@keyframes flow-back-in { from { opacity: 0; transform: scale(1.06); } }

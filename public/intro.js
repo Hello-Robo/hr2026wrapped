@@ -166,16 +166,16 @@ export function createIntro(section) {
 
     // The photo dissolves in as the disc settles, and the ring starts unfurling
     // before that dissolve ends, so the phases read as one gesture.
-    const travel = 520, dissolve = 230, dissolveAt = 260, labelFade = 120;
-    const step = 189, unfurl = 684;
+    const travel = 468, dissolve = 207, dissolveAt = 234, labelFade = 108;
+    const step = 170, unfurl = 616;
     // Quadratic ease-out. Use the same curve to locate the moving
     // predecessor when the next portrait emerges underneath it.
     const unfurlEase = 'cubic-bezier(.333333,.666667,.666667,1)';
     const progressAtNextCue = 1 - (1 - step / unfurl) ** 2;
-    const cascade = dissolveAt + dissolve - 90;
+    const cascade = dissolveAt + dissolve - 81;
     const lastArrival = cascade + Math.max(0, cards.length - 2) * step + unfurl;
-    const zoom = lastArrival + 1000;
-    const zoomDuration = 900;
+    const zoom = lastArrival + 900;
+    const zoomDuration = 810;
     const move = 'cubic-bezier(.77,0,.175,1)';
     const arrive = 'cubic-bezier(.23,1,.32,1)';
     // Responds to the click at once instead of easing in from rest.

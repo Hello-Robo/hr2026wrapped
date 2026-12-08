@@ -403,5 +403,21 @@ $('#wish-form').addEventListener('submit',async event=>{
   } finally { if (navigation===version) button.disabled = false; }
 });
 
-window.addEventListener('hashchange',showRoute);
+// Picking yourself on the wheel dives into the password screen: your avatar grows
+// and fades while the wheel falls away and the gate settles in underneath.
+window.addEventListener('hashchange', () => {
+  const from = document.body.dataset.screen;
+  const [id, target] = location.hash.slice(1).split('/');
+  const between = (from === 'team' && id && !target) || (from === 'gate' && !id);
+  if (!between || !document.startViewTransition || document.visibilityState !== 'visible' || matchMedia('(prefers-reduced-motion: reduce)').matches) return showRoute();
+  const chosen = from === 'team' && [...document.querySelectorAll('#cards a')].find(a => a.getAttribute('href') === '#' + id);
+  if (chosen) chosen.style.viewTransitionName = 'chosen-avatar';
+  document.documentElement.dataset.flow = from === 'team' ? 'to-gate' : 'to-team';
+  const transition = document.startViewTransition(showRoute);
+  transition.ready.catch(() => {});
+  transition.finished.finally(() => {
+    if (chosen) chosen.style.viewTransitionName = '';
+    delete document.documentElement.dataset.flow;
+  });
+});
 showRoute();
