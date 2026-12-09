@@ -56,12 +56,17 @@ export function drawDetail(ctx, camera, opacity) {
       if (!paths) continue;
       for (let k=0;k<paths.length;k++) {
         if (typeof paths[k] === 'string') paths[k] = decodePath(paths[k],tile.lon,tile.lat);
-        const v = paths[k];
+        const v = paths[k], last = v.length - 3;
+        let lx = 0, ly = 0;
         for (let i=0;i<v.length;i+=3) {
           const depth = v[i]*sinA + v[i+2]*cosA;
           const px = cx + (v[i]*cosA - v[i+2]*sinA)*radius;
           const py = cy + (depth*sinB - v[i+1]*cosB)*radius;
-          if (i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+          if (i===0) { ctx.moveTo(px,py); lx = px; ly = py; continue; }
+          // Zoomed out, many vertices land on the same pixel; skipping them keeps
+          // the path (and each frame of the fly-in) cheap without changing the look.
+          if (i !== last && Math.abs(px-lx) + Math.abs(py-ly) < 1.2) continue;
+          ctx.lineTo(px,py); lx = px; ly = py;
         }
         if (!lineWidth) ctx.closePath();
       }
@@ -74,8 +79,15 @@ export function drawDetail(ctx, camera, opacity) {
   layer('lake','#e4e4e4');
   ctx.lineJoin='round';ctx.lineCap='round';
   layer('river','#b5b5b5',1);
-  layer('road','#adadad',1.25);
-  layer('road','#fff',.55);
+  // Roads are sub-pixel tangles until the camera is near the city, and they are
+  // the costliest layer, so they fade in only for the last part of the fly-in.
+  const roads = Math.min(1, Math.max(0, (radius / (2*Math.max(cx,cy)) - 4) / 6));
+  if (roads > 0) {
+    ctx.globalAlpha = opacity * roads;
+    layer('road','#adadad',1.25);
+    layer('road','#fff',.55);
+    ctx.globalAlpha = opacity;
+  }
   ctx.setLineDash([3,3]);
   layer('border','#919191',1);
   ctx.restore();

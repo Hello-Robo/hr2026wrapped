@@ -824,7 +824,9 @@ function closing(person) {
   quote.append(el('p', 'story-quote', '“' + message.text + '”'));
   const by = el('figcaption', 'closing-by');
   const rule = el('span', 'closing-rule is-waiting');
-  by.append(rule, el('span', 'story-quote closing-author', message.author));
+  // The name is kept out of the section's glitch so it can follow the line.
+  const author = el('span', 'closing-author is-waiting', message.author);
+  by.append(rule, author);
   body.append(quote, by);
   node.append(disc, heading, brand, body);
 
@@ -834,14 +836,22 @@ function closing(person) {
     if (!node.isConnected) { document.removeEventListener('headline-settled', settled); return; }
     if (event.target === node) rule.classList.remove('is-waiting');
   };
+  // Once the line reaches the end, the name glitches in.
+  let glyphs = null;
+  rule.addEventListener('transitionend', () => {
+    if (rule.classList.contains('is-waiting')) return;
+    glyphs ??= [...splitGlyphs(author, 'glyph', true)];
+    author.classList.remove('is-waiting');
+    for (const letter of glyphs) glitchIn(letter, Math.random() * 260);
+  });
   document.addEventListener('headline-settled', settled);
   const watch = new IntersectionObserver(([entry]) => {
     if (!node.isConnected) { watch.disconnect(); document.removeEventListener('headline-settled', settled); return; }
     if (entry.isIntersecting && entry.intersectionRect.height >= entry.rootBounds.height * .3) disc.classList.remove('is-waiting');
-    else if (!entry.isIntersecting) { disc.classList.add('is-waiting'); rule.classList.add('is-waiting'); }
+    else if (!entry.isIntersecting) { disc.classList.add('is-waiting'); rule.classList.add('is-waiting'); author.classList.add('is-waiting'); }
   }, {threshold: Array.from({length: 11}, (_, i) => i / 10)});
   watch.observe(node);
-  if (reduced.matches) { disc.classList.remove('is-waiting'); rule.classList.remove('is-waiting'); }
+  if (reduced.matches) for (const part of [disc, rule, author]) part.classList.remove('is-waiting');
   return node;
 }
 

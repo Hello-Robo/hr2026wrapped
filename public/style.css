@@ -516,6 +516,7 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
   transition: scale 1400ms cubic-bezier(.65, 0, .35, 1);
 }
 .closing-rule.is-waiting { scale: 0 1; transition: none; }
+.closing-author.is-waiting { visibility: hidden; }
 #story .closing-by .closing-author { margin: 0; font-size: clamp(20px, 2.1vw, 42px); letter-spacing: -.01em; }
 /* 07: the archetype, a printed card on a black table (Figma "Shot 20"). */
 #story > .story-archetype {
@@ -599,6 +600,9 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
   background: linear-gradient(174deg,#d8d8d4 0%,#e3e3df 22%,#f0f0ed 80%);
   box-shadow: inset 0 1px 0 #0000000a, inset 0 24px 40px -28px #0000002e;
 }
+/* Full screen tall: the paper floor takes whatever room the heading leaves. */
+#profile-wishes { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; }
+#profile-wishes :is(#paper-pile, #no-wishes) { flex: 1 0 auto; }
 #profile-wishes .story-head { margin-bottom: 36px; }
 #paper-pile, #no-wishes {
   position: relative;
@@ -609,7 +613,7 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
 .paper-sprite, .paper-ball::after { background: url('./paper-fold.webp') 0 0 / 600% 400% no-repeat; }
 .paper-ball {
   position: absolute;
-  width: var(--diameter,68px);
+  width: var(--diameter,82px);
   aspect-ratio: 1;
   left: 0;
   top: 0;

@@ -160,7 +160,7 @@ function paperButton(name, text, index) {
   function scatter(slot, rows) {
     const u = (slot % columns + offsetX) / columns;
     const v = (Math.floor(slot / columns) + offsetY) / rows;
-    const diameter = 58 + 22*v + 8*offsetX;
+    const diameter = (58 + 22*v + 8*offsetX) * 1.2;
     paper.radius = diameter/2;
     paper.x = paper.radius + u*(floor.width-diameter);
     paper.y = paper.radius + v*(floor.height-diameter);
@@ -171,13 +171,20 @@ function paperButton(name, text, index) {
 
 function layoutFloor() {
   if (!papers.length || !pile.clientWidth) return;
-  const capacity = Math.max(1, Math.floor(pile.clientWidth / 104));
-  const nextColumns = Math.min(capacity, Math.ceil(Math.sqrt(papers.length * pile.clientWidth / 220)));
-  const oldWidth = floor.width;
+  const capacity = Math.max(1, Math.floor(pile.clientWidth / 125));
+  const nextColumns = Math.min(capacity, Math.ceil(Math.sqrt(papers.length * pile.clientWidth / 264)));
+  // The floor fills the rest of the full-height section, growing past it only for a big pile.
+  const set = pile.style.height;
+  pile.style.height = '';
+  const room = pile.clientHeight;
+  pile.style.height = set;
+  const oldWidth = floor.width, oldHeight = floor.height;
   floor.width = pile.clientWidth;
   if (columns === nextColumns) {
-    if (oldWidth !== floor.width) {
-      for (const paper of papers) paper.x *= floor.width / oldWidth;
+    floor.height = Math.max(245, Math.ceil(papers.length / columns)*125, room);
+    if (oldWidth !== floor.width || oldHeight !== floor.height) {
+      pile.style.height = floor.height + 'px';
+      for (const paper of papers) { paper.x *= floor.width / oldWidth; paper.y *= floor.height / oldHeight; }
       resolveContacts(papers, floor, false);
       paintPapers();
     }
@@ -185,7 +192,7 @@ function layoutFloor() {
   }
   columns = nextColumns;
   const rows = Math.ceil(papers.length / columns);
-  floor.height = Math.max(204, rows*104);
+  floor.height = Math.max(245, rows*125, room);
   pile.style.height = floor.height + 'px';
   // Shuffle empty spots too, so a partial row doesn't collect in one corner.
   const slots = Array.from({length: rows * columns}, (_, i) => i);
@@ -222,3 +229,5 @@ export function showWishes(name, wishes) {
 }
 
 new ResizeObserver(layoutFloor).observe(pile);
+// The floor's height follows the screen's, which the pile's own size doesn't report.
+addEventListener('resize', layoutFloor);

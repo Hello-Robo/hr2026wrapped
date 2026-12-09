@@ -28,7 +28,7 @@ function shiftGlobe(instant) {
   const step = now => {
     const t = Math.min(1, (now - started) / 1100), eased = 1 - (1 - t) ** 3;
     heroShift = from + (to - from) * eased;
-    queue();
+    drawNow(now);
     shiftFrame = t < 1 ? requestAnimationFrame(step) : 0;
   };
   shiftFrame = requestAnimationFrame(step);
@@ -136,7 +136,7 @@ function render(){
     ctx.beginPath();ctx.arc(cx,cy,radius,0,tau);ctx.clip();
     const light=ctx.createRadialGradient(cx-radius*.36,cy-radius*.52,0,cx-radius*.22,cy-radius*.22,radius*1.28);
     light.addColorStop(0,'#fff');light.addColorStop(.64,'#f1f1f1');light.addColorStop(.85,'#e6e6e6');light.addColorStop(1,'#d6d6d6');
-    ctx.fillStyle=light;ctx.fillRect(0,0,width,height);
+    ctx.fillStyle=light;ctx.fillRect(cx-radius,cy-radius,radius*2,radius*2);
     ctx.strokeStyle='rgba(50,50,50,.12)';ctx.lineWidth=.72;ctx.beginPath();
     for(const line of grid){
       let visible=false;
@@ -148,15 +148,17 @@ function render(){
         visible=true;
       }
     }
-    ctx.stroke();ctx.fillStyle='#373737';ctx.beginPath();
+    ctx.stroke();ctx.fillStyle='#373737';
     const dot=radius*.00655;
+    // Each dot is filled on its own: one small convex shape rasterises on a fast
+    // path, while ~12k rotated ellipses in a single path took hundreds of ms a frame.
     for(const point of land){
       const [x,y,z]=project(point);if(z<.008)continue;
       const px=cx+x*radius,py=cy+y*radius;
       if(px < -dot || py < -dot || px > width+dot || py > height+dot) continue;
-      ctx.moveTo(px,py);ctx.ellipse(px,py,dot*Math.max(.15,z),dot,Math.atan2(y,x),0,tau);
+      ctx.beginPath();ctx.ellipse(px,py,dot*Math.max(.15,z),dot,Math.atan2(y,x),0,tau);ctx.fill();
     }
-    ctx.fill();ctx.restore();
+    ctx.restore();
   }
   drawDetail(ctx,{radius,cx,cy,sinA,cosA,sinB,cosB},detail);
   for (const mark of marks) {
@@ -170,6 +172,10 @@ function render(){
   }
 }
 function queue(){if(!frame)frame=requestAnimationFrame(render)}
+// Animation loops draw in the same frame they update, at most once per frame,
+// instead of queueing the draw a frame late.
+let drawnAt = -1;
+function drawNow(now){if(now===drawnAt)return;drawnAt=now;cancelAnimationFrame(frame);frame=0;render()}
 function measure() {
   const w = stage.clientWidth, h = stage.clientHeight;
   const density = Math.min(2, devicePixelRatio || 1);
@@ -258,20 +264,23 @@ let rotationTimer;
 // The globe drifts on the password screen and behind panel 01, until it flies to the city.
 let zoomed = false;
 function syncGateRotation() {
-  clearInterval(rotationTimer);
+  cancelAnimationFrame(rotationTimer);
+  rotationTimer = 0;
   const screen = document.body.dataset.screen;
   const drifting = screen === 'gate' || (screen === 'stage' && !zoomed);
   if (!drifting || reduced.matches || document.hidden) return;
 
+  // Drift every frame rather than on a 24fps timer, so the turn is smooth.
   const degreesPerSecond = 2;
   let previous = performance.now();
-  rotationTimer = setInterval(() => {
-    const now = performance.now();
+  const turn = now => {
     const elapsed = Math.min(now - previous, 150) / 1000;
     previous = now;
     longitude = (longitude + degreesPerSecond * elapsed + 180) % 360 - 180;
-    queue();
-  }, 1000 / 24);
+    drawNow(now);
+    rotationTimer = requestAnimationFrame(turn);
+  };
+  rotationTimer = requestAnimationFrame(turn);
 }
 
 reduced.addEventListener('change', syncGateRotation);
@@ -299,7 +308,7 @@ function flyTo(person, inward) {
     const approach = inward ? clamp((t-.18)/.82,0,1) : t;
     const eased = approach*approach*(3-2*approach);
     flightProgress = startZoom + ((inward ? 1 : 0) - startZoom) * eased;
-    queue();
+    drawNow(now);
     if (t < 1) fly = requestAnimationFrame(move);
   }
   move(performance.now());
