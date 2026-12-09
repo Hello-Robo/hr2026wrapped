@@ -662,16 +662,17 @@ function slotMachine(row, emojis) {
     row.append(frame);
     return {emoji, strip, animation: null};
   });
+  // Before the spin every reel shows the same emoji; the spin lands on the person's three.
+  const START = '🤖';
   function fill(reel, spins) {
-    // Starts on the emoji already showing, so the spin begins without a jump.
-    const cells = spins ? [reel.emoji] : [];
+    const cells = [START];
     for (let i = 0; i < spins; i++) {
       let pick;
       do pick = REEL_POOL[Math.floor(Math.random() * REEL_POOL.length)];
       while (pick === reel.emoji || pick === cells[cells.length - 1]);
       cells.push(pick);
     }
-    cells.push(reel.emoji);
+    if (spins) cells.push(reel.emoji);
     reel.strip.replaceChildren(...cells.map(emoji => el('span', null, emoji)));
     return cells.length;
   }
@@ -688,12 +689,16 @@ function slotMachine(row, emojis) {
       ], {duration: 1300 + i * 500, easing: 'cubic-bezier(.2, .7, .25, 1.06)', fill: 'forwards'});
     });
   }
-  function land() {
+  // Back to the matching start emojis, ready to spin again.
+  function reset() {
     reels.forEach(reel => { reel.animation?.cancel(); fill(reel, 0); });
   }
-  land();
-  if (reduced.matches) return;
-  // Spin once the section's headline has glitched in; land again when it leaves.
+  if (reduced.matches) {
+    reels.forEach(reel => reel.strip.replaceChildren(el('span', null, reel.emoji)));
+    return;
+  }
+  reset();
+  // Spin once the section's headline has glitched in; reset when it leaves.
   const settled = event => {
     if (!row.isConnected) { document.removeEventListener('headline-settled', settled); return; }
     if (event.target.contains(row)) spin();
@@ -701,7 +706,7 @@ function slotMachine(row, emojis) {
   document.addEventListener('headline-settled', settled);
   const watch = new IntersectionObserver(([entry]) => {
     if (!row.isConnected) { watch.disconnect(); document.removeEventListener('headline-settled', settled); return; }
-    if (!entry.isIntersecting) land();
+    if (!entry.isIntersecting) reset();
   });
   watch.observe(row);
 }
@@ -746,9 +751,11 @@ function archetypeCard(person, type) {
   art.src = type.image;
   art.alt = '';
   art.decoding = 'async';
-  face.append(el('span', 'arch-owner', person.name), el('span', 'arch-year', '2026'),
-    el('p', 'arch-name', type.name), el('p', 'arch-desc', type.description || ''), art,
-    el('span', 'arch-texture'), el('span', 'arch-texture'));
+  // The printed image sits under a murky layer that clears like a developing Polaroid.
+  const print = el('div', 'arch-print');
+  print.append(el('span', 'arch-owner', person.name), el('span', 'arch-year', '2026'),
+    el('p', 'arch-name', type.name), el('p', 'arch-desc', type.description || ''), art);
+  face.append(print, el('span', 'arch-develop'), el('span', 'arch-texture'), el('span', 'arch-texture'));
   tilt.append(face, el('span', 'arch-glare'));
   card.append(tilt);
 
@@ -777,44 +784,65 @@ function archetypeCard(person, type) {
     if (event.target.contains(card)) card.classList.remove('is-waiting');
   };
   document.addEventListener('headline-settled', settled);
+  // Once the card is dealt and mostly in view, it develops in front of the reader;
+  // it goes back to blank when the section leaves, ready to develop again.
+  let inView = false;
+  const develop = () => { if (inView && !card.classList.contains('is-waiting')) card.classList.add('is-developed'); };
+  card.addEventListener('transitionend', event => { if (event.target === card) develop(); });
   const watch = new IntersectionObserver(([entry]) => {
     if (!card.isConnected) { watch.disconnect(); document.removeEventListener('headline-settled', settled); return; }
-    if (!entry.isIntersecting) { card.classList.add('is-waiting'); rest(); }
-  });
+    inView = entry.intersectionRatio >= .6;
+    if (!entry.isIntersecting) { card.classList.add('is-waiting'); card.classList.remove('is-developed'); rest(); }
+    else develop();
+  }, {threshold: [0, .6]});
   watch.observe(card);
   if (reduced.matches) card.classList.remove('is-waiting');
   return card;
 }
 
-function closing(person) {
-  const node = section('08', '2026 wouldn’t be the same without you.', 'Closing message and shareable summary',
-    person.closing ? el('p', 'story-quote', person.closing) : pending());
-  const share = el('div', 'story-share');
-  const button = el('button', 'primary', 'Share your summary');
-  button.type = 'button';
-  const status = el('p', 'feedback');
-  status.setAttribute('role', 'status');
-  button.onclick = async () => {
-    const text = summary(person);
-    try {
-      if (navigator.share) await navigator.share({title: person.name + '’s Robo Wrapped 2026', text});
-      else { await navigator.clipboard.writeText(text); status.textContent = 'Summary copied.'; }
-    } catch (error) {
-      if (error.name !== 'AbortError') status.textContent = 'Couldn’t share. Try again.';
-    }
-  };
-  share.append(button, status);
-  node.append(share);
-  return node;
-}
+// Placeholder until the company's real closing message is written.
+const MOCK_CLOSING = {
+  text: 'May the new year bring you exciting opportunities, meaningful experiences, and plenty of reasons to smile. Keep exploring, creating, and turning your boldest ideas into reality. Wishing you happiness, good health, and an incredible year ahead!',
+  author: 'Shak'
+};
 
-function summary(person) {
-  const lines = ['My Hello Robo Wrapped 2026', person.city + ', ' + person.country];
-  if (person.joined) lines.push(Math.floor((Date.now() - new Date(person.joined)) / DAY) + ' days of being Robo');
-  if (person.projects?.length) lines.push(person.projects.length + ' projects');
-  if (person.emojis?.length) lines.push('My year in emojis: ' + person.emojis.slice(0, 3).join(' '));
-  if (person.archetype?.name) lines.push('Archetype: ' + person.archetype.name);
-  return lines.join('\n');
+// 08: the company's closing message, on a big orange disc that opens up as the
+// section arrives.
+function closing(person) {
+  const message = typeof person.closing === 'string' ? {...MOCK_CLOSING, text: person.closing}
+    : person.closing?.text ? {...MOCK_CLOSING, ...person.closing} : MOCK_CLOSING;
+  const node = el('section', 'story-section story-closing');
+  node.setAttribute('aria-labelledby', 'story-08');
+  const heading = el('h2', 'sr-only', 'A closing message from Hello Robo');
+  heading.id = 'story-08';
+  const disc = el('span', 'closing-disc is-waiting');
+  disc.setAttribute('aria-hidden', 'true');
+  const brand = el('p', 'closing-brand');
+  brand.append('Hello Robo', el('br'), 'Wrapped 2026');
+  const body = el('figure', 'closing-body');
+  const quote = el('blockquote', 'closing-quote');
+  quote.append(el('p', 'story-quote', '“' + message.text + '”'));
+  const by = el('figcaption', 'closing-by');
+  const rule = el('span', 'closing-rule is-waiting');
+  by.append(rule, el('span', 'story-quote closing-author', message.author));
+  body.append(quote, by);
+  node.append(disc, heading, brand, body);
+
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // The line draws out toward the name once the message has glitched in.
+  const settled = event => {
+    if (!node.isConnected) { document.removeEventListener('headline-settled', settled); return; }
+    if (event.target === node) rule.classList.remove('is-waiting');
+  };
+  document.addEventListener('headline-settled', settled);
+  const watch = new IntersectionObserver(([entry]) => {
+    if (!node.isConnected) { watch.disconnect(); document.removeEventListener('headline-settled', settled); return; }
+    if (entry.isIntersecting && entry.intersectionRect.height >= entry.rootBounds.height * .3) disc.classList.remove('is-waiting');
+    else if (!entry.isIntersecting) { disc.classList.add('is-waiting'); rule.classList.add('is-waiting'); }
+  }, {threshold: Array.from({length: 11}, (_, i) => i / 10)});
+  watch.observe(node);
+  if (reduced.matches) { disc.classList.remove('is-waiting'); rule.classList.remove('is-waiting'); }
+  return node;
 }
 
 export function renderStory(root, person, people, setPortrait) {

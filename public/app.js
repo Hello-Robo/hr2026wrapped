@@ -17,9 +17,25 @@ const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 const worldView = { lon: -16, lat: 23 };
 let longitude = worldView.lon, latitude = worldView.lat, size, width, height, dpr;
 let flightProgress = 0, fly = 0, mapReady = false;
+// Behind panel 01 on wide screens the globe sits large and to the right of the
+// title; heroShift eases it there (1) from the centred password-screen globe (0).
+let heroShift = 0, shiftFrame = 0;
+const wideHero = () => document.body.dataset.screen === 'stage' && innerWidth > 760;
+function shiftGlobe(instant) {
+  cancelAnimationFrame(shiftFrame);
+  const from = heroShift, to = wideHero() ? 1 : 0, started = performance.now();
+  if (instant || from === to || reduced.matches) { heroShift = to; shiftFrame = 0; queue(); return; }
+  const step = now => {
+    const t = Math.min(1, (now - started) / 1100), eased = 1 - (1 - t) ** 3;
+    heroShift = from + (to - from) * eased;
+    queue();
+    shiftFrame = t < 1 ? requestAnimationFrame(step) : 0;
+  };
+  shiftFrame = requestAnimationFrame(step);
+}
 
 function projectionRadius() {
-  const globeRadius = size * .405;
+  const globeRadius = size * .405 + (Math.min(height * .4, width * .23) - size * .405) * heroShift;
   // At arrival the longest viewport edge covers about 230 km around the city.
   const regionalRadius = mapReady
     ? Math.max(width,height) / (2 * Math.sin(1.04 * rad))
@@ -107,7 +123,7 @@ function render(){
   if (stage.hidden || !size) return;
   const A=longitude*rad,B=latitude*rad;
   const sinA=Math.sin(A),cosA=Math.cos(A),sinB=Math.sin(B),cosB=Math.cos(B);
-  const radius = projectionRadius(), cx = width/2, cy = height/2;
+  const radius = projectionRadius(), cx = width/2 + width * .145 * heroShift * (1 - flightProgress), cy = height/2;
   const detail = mapReady ? clamp((radius/Math.max(width,height) - .85)/.7, 0, 1) : 0;
   function project([x,y,z]){
     const depth=x*sinA+z*cosA;
@@ -164,6 +180,7 @@ function measure() {
   dpr = density;
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
+  if (heroShift !== (wideHero() ? 1 : 0) && !shiftFrame) heroShift = wideHero() ? 1 : 0;
   // Resizing clears the bitmap. Repaint before the browser presents this frame.
   cancelAnimationFrame(frame);
   render();
@@ -215,6 +232,24 @@ function glitchHome() {
 }
 const wheel = createWheel($('#team'), people, setPortrait);
 createPager(() => document.body.dataset.screen === 'stage');
+
+// The fixed back button takes on the colour of whatever is behind it:
+// black on the archetype section, orange on the year cards and the closing disc.
+const back = $('.story-back');
+let backFrame = 0;
+function syncBack() {
+  backFrame = 0;
+  if (document.body.dataset.screen !== 'stage') return;
+  const box = back.getBoundingClientRect();
+  const under = document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2).find(node => !back.contains(node));
+  const tone = under?.closest('.story-archetype') ? 'dark'
+    : under?.closest('.closing-disc, .story-year') ? 'orange' : '';
+  if (back.dataset.tone !== tone) back.dataset.tone = tone;
+}
+const queueBack = () => { if (!backFrame) backFrame = requestAnimationFrame(syncBack); };
+addEventListener('scroll', queueBack, {passive: true});
+addEventListener('resize', queueBack);
+document.addEventListener('transitionend', event => { if (event.target.classList?.contains('closing-disc')) queueBack(); });
 
 let unlocked = null, receivedWishes = [], recipient = null, wishId;
 let navigation = 0;
@@ -302,6 +337,7 @@ function showRoute() {
   $('#workspace').hidden = !hasMap;
   $('#workspace').inert = screen !== 'stage';
   document.body.dataset.screen = screen;
+  shiftGlobe(previousScreen !== 'gate' && previousScreen !== 'stage');
   syncGateRotation();
   document.title = (recipient ? recipient.name + ' · ' : '') + 'Hello Robo Wrapped 2026';
   if (screen === 'intro') { intro.play(); return; }

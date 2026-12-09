@@ -299,11 +299,15 @@ body[data-screen="stage"] :is(.story-back, .story-card, .story-cue) { animation:
 .story-back {
   position: fixed; z-index: 4; top: var(--inset); left: var(--inset);
   display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
-  background: rgb(255 255 255 / .86); box-shadow: 0 1px 12px rgb(0 0 0 / .08);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-  color: var(--ink); font-size: 14px; text-decoration: none;
+  background: #fff; border: 1px solid rgb(0 0 0 / .22);
+  color: #000; font-size: 14px; text-decoration: none;
 }
-.story-back:hover { background: #fff; }
+.story-back { transition: background-color 250ms, border-color 250ms, color 250ms; }
+.story-back:hover { background: #f3f3f3; }
+.story-back[data-tone="dark"] { background: #000; border-color: rgb(255 255 255 / .35); color: #fff; }
+.story-back[data-tone="dark"]:hover { background: #1c1c1c; }
+.story-back[data-tone="orange"] { background: var(--orange); border-color: #fff; color: #fff; }
+.story-back[data-tone="orange"]:hover { background: #ff7f26; }
 .story-panel {
   position: relative; z-index: 1;
   min-height: 100svh;
@@ -322,6 +326,25 @@ body[data-screen="stage"] :is(.story-back, .story-card, .story-cue) { animation:
 }
 .story-hero .story-card { width: min(100%, 760px); }
 .story-cue { align-self: center; margin-top: 18px; font: 12px var(--mono); color: #6a6a6a; }
+/* 01: the title sits bare on the page, bottom left, with the globe large on the right. */
+.story-brand { display: none; }
+@media (min-width: 761px) {
+  :is(.story-hero, #story-world) .story-card {
+    width: min(48vw, 900px); padding: 0; border-radius: 0;
+    background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .story-hero .profile-photo { width: clamp(96px, 10.8vw, 220px); margin-bottom: clamp(28px, 3.4vw, 64px); }
+  .story-hero #employee {
+    max-width: 8em; font-size: 96px; font-weight: 400;
+    letter-spacing: -.02em; line-height: 1.12;
+  }
+  #story-world h2 { max-width: 8em; }
+  #story-world h2, #workspace .story-section h2 { font-size: 72px; font-weight: 400; letter-spacing: -.02em; line-height: 1.12; }
+  .story-hero .story-brand {
+    display: block; position: absolute; top: calc(var(--inset) + 6px); left: 26.6vw; margin: 0;
+    font-size: clamp(13px, .95vw, 18px); line-height: 1.4; color: var(--orange); pointer-events: auto;
+  }
+}
 /* Section numbers: an orange pill on every panel and section. */
 .story-num {
   display: block; width: fit-content; margin-bottom: 18px; padding: 5px 11px; border-radius: 999px;
@@ -453,9 +476,10 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
 #story > .story-centered { align-items: center; text-align: center; }
 .story-centered .story-head { margin-inline: auto; }
 .story-centered .story-num { margin-inline: auto; }
+#story > .story-section:has(.story-emojis) { padding-block: clamp(56px, 8svh, 120px); }
 .story-centered .story-emojis {
   justify-content: center; gap: clamp(24px, 6vw, 110px);
-  margin: clamp(36px, 6svh, 72px) 0; font-size: min(16vw, 32svh);
+  margin: clamp(36px, 6svh, 72px) 0; font-size: min(17.6vw, 35.2svh);
 }
 .story-centered .story-facts { justify-content: center; text-align: left; }
 .story-reel {
@@ -466,7 +490,33 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
 .story-reel-strip { display: flex; flex-direction: column; will-change: transform; }
 .story-reel-strip > span { display: flex; align-items: center; justify-content: center; height: 1.25em; }
 .story-quote { max-width: 760px; margin: 28px 0 0; font-size: clamp(22px, 2.4vw, 38px); line-height: 1.2; letter-spacing: -.04em; }
-.story-share { margin-top: 36px; }
+/* 08: the closing message on a big orange disc that opens from the centre. */
+#story > .story-closing {
+  position: relative; overflow: clip; border-top: 0; background: #fff;
+  justify-content: center; align-items: center;
+}
+.closing-disc {
+  position: absolute; left: 50%; top: 50%; width: max(89vw, 115svh); aspect-ratio: 1; border-radius: 50%;
+  background: var(--orange); translate: -50% -50%;
+  transition: scale 1100ms cubic-bezier(.23, 1, .32, 1), opacity 500ms;
+}
+.closing-disc.is-waiting { scale: .12; opacity: 0; transition: none; }
+.closing-brand {
+  position: absolute; z-index: 1; top: calc(var(--inset) + 6px); right: 18.5vw; margin: 0;
+  font-size: clamp(13px, .95vw, 18px); line-height: 1.4; color: #000;
+}
+.closing-body { position: relative; z-index: 1; width: min(100%, 63vw); margin: 0; color: #000; }
+.closing-quote { margin: 0; }
+#story .closing-quote .story-quote {
+  max-width: none; margin: 0; font-size: clamp(26px, 3.2vw, 64px); line-height: 1.2; letter-spacing: -.01em;
+}
+.closing-by { display: flex; align-items: center; gap: 1.2vw; margin-top: clamp(28px, 4svh, 56px); }
+.closing-rule {
+  flex: 1; height: 1.5px; background: #000; transform-origin: left;
+  transition: scale 1400ms cubic-bezier(.65, 0, .35, 1);
+}
+.closing-rule.is-waiting { scale: 0 1; transition: none; }
+#story .closing-by .closing-author { margin: 0; font-size: clamp(20px, 2.1vw, 42px); letter-spacing: -.01em; }
 /* 07: the archetype, a printed card on a black table (Figma "Shot 20"). */
 #story > .story-archetype {
   position: relative; background: #000; color: #fff; border-top-color: #000; overflow: clip;
@@ -499,6 +549,19 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
   box-shadow: 108px 137px 70px rgb(120 120 120 / .01), 61px 77px 59px rgb(120 120 120 / .05),
     27px 34px 44px rgb(120 120 120 / .08), 7px 9px 24px rgb(120 120 120 / .09);
 }
+.arch-print {
+  position: absolute; inset: 0;
+  filter: blur(5px) sepia(1) saturate(.5) contrast(.45) brightness(.75);
+  transition: filter 300ms;
+}
+.arch-develop {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(120% 90% at 40% 35%, #3a3d3b, #1f2321 70%, #151716);
+  opacity: 1; transition: opacity 300ms;
+}
+/* Develop: the dark layer clears first, then the image sharpens and its tones settle. */
+.arch-card.is-developed .arch-develop { opacity: 0; transition: opacity 3200ms cubic-bezier(.45, 0, .2, 1) 250ms; }
+.arch-card.is-developed .arch-print { filter: none; transition: filter 4200ms cubic-bezier(.3, 0, .2, 1) 600ms; }
 .arch-owner, .arch-year {
   position: absolute; top: 6.3cqw; font: 400 2.4cqw/1.2 var(--mono); color: #ff4c01; text-transform: uppercase;
 }
