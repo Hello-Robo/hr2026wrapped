@@ -415,8 +415,9 @@ function dayPile(count) {
   return canvas;
 }
 
-// Real collaborators when team.js lists them; until then a mock of the first
-// three teammates with made-up project counts.
+// Real collaborators when team.js lists them; until then a mock of Vlad, Shak
+// and Olya (topped up from the team for those three themselves) with made-up project counts.
+const MOCK_COLLABORATORS = ['vlad', 'shak', 'olya'];
 const MOCK_PROJECT_COUNTS = [12, 9, 7];
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -447,7 +448,10 @@ function curved(id, r, clockwise, offset, className, text) {
 // the two of you down the right, the rank under the bottom right.
 function topTeammates(person, people, setPortrait) {
   const listed = (person.collaborators || []).map(id => people.find(p => p.id === id)).filter(Boolean);
-  const mates = listed.length ? listed.slice(0, 3) : people.filter(p => p.id !== person.id).slice(0, 3);
+  const others = people.filter(p => p.id !== person.id);
+  const mock = MOCK_COLLABORATORS.map(id => others.find(p => p.id === id)).filter(Boolean);
+  const mates = listed.length ? listed.slice(0, 3)
+    : [...mock, ...others.filter(p => !mock.includes(p))].slice(0, 3);
   const shared = (person.projects || []).map(item => item.name).filter(Boolean);
   const list = el('ol', 'story-orbits');
   mates.forEach((mate, index) => {
@@ -735,11 +739,13 @@ function archetype(person) {
   const type = person.archetype?.name ? {...MOCK_ARCHETYPE, ...person.archetype} : MOCK_ARCHETYPE;
   const node = section('07', 'Your archetype is ready', null, archetypeCard(person, type));
   node.classList.add('story-archetype');
+  // The design shows only the card on the painting; the heading stays for screen readers.
+  node.querySelector('.story-head').classList.add('sr-only');
   return node;
 }
 
-// A printed card on a black table: it tilts toward the pointer with a soft
-// glare, and is dealt in once the headline has glitched in.
+// A Polaroid laid on a still-life table: it slides up from the bottom of the
+// screen as a blank white card, then its print and paper texture develop together. It tilts toward the pointer with a soft glare.
 function archetypeCard(person, type) {
   const card = el('div', 'arch-card is-waiting');
   card.tabIndex = 0;
@@ -751,22 +757,22 @@ function archetypeCard(person, type) {
   art.src = type.image;
   art.alt = '';
   art.decoding = 'async';
-  // The printed image sits under a murky layer that clears like a developing Polaroid.
   const print = el('div', 'arch-print');
   print.append(el('span', 'arch-owner', person.name), el('span', 'arch-year', '2026'),
     el('p', 'arch-name', type.name), el('p', 'arch-desc', type.description || ''), art);
-  face.append(print, el('span', 'arch-develop'), el('span', 'arch-texture'), el('span', 'arch-texture'));
-  tilt.append(face, el('span', 'arch-glare'));
+  face.append(print, el('span', 'arch-texture'));
+  tilt.append(el('span', 'arch-frame'), face, el('span', 'arch-glare'));
   card.append(tilt);
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const fine = matchMedia('(hover: hover)');
   card.addEventListener('pointermove', event => {
     if (reduced.matches || event.pointerType === 'touch' && !fine.matches && event.buttons === 0) return;
+    if (card.classList.contains('is-waiting')) return;
     const box = card.getBoundingClientRect();
     const x = (event.clientX - box.left) / box.width, y = (event.clientY - box.top) / box.height;
-    card.style.setProperty('--rx', ((.5 - y) * 22).toFixed(2) + 'deg');
-    card.style.setProperty('--ry', ((x - .5) * 26).toFixed(2) + 'deg');
+    card.style.setProperty('--rx', ((.5 - y) * 16).toFixed(2) + 'deg');
+    card.style.setProperty('--ry', ((x - .5) * 20).toFixed(2) + 'deg');
     card.style.setProperty('--mx', (x * 100).toFixed(1) + '%');
     card.style.setProperty('--my', (y * 100).toFixed(1) + '%');
     card.classList.add('is-held');
@@ -778,25 +784,26 @@ function archetypeCard(person, type) {
   card.addEventListener('pointerleave', rest);
   card.addEventListener('pointercancel', rest);
 
-  // Dealt in after the headline settles; picked back up when the section leaves.
-  const settled = event => {
-    if (!card.isConnected) { document.removeEventListener('headline-settled', settled); return; }
-    if (event.target.contains(card)) card.classList.remove('is-waiting');
-  };
-  document.addEventListener('headline-settled', settled);
-  // Once the card is dealt and mostly in view, it develops in front of the reader;
-  // it goes back to blank when the section leaves, ready to develop again.
-  let inView = false;
-  const develop = () => { if (inView && !card.classList.contains('is-waiting')) card.classList.add('is-developed'); };
-  card.addEventListener('transitionend', event => { if (event.target === card) develop(); });
+  // Slides in once the section is mostly on screen, develops when it lands,
+  // and goes back below the fold, blank, when the section leaves.
+  const section = () => card.closest('.story-archetype') || card;
+  card.addEventListener('transitionend', event => {
+    if (event.target === card && event.propertyName === 'translate' && !card.classList.contains('is-waiting')) card.classList.add('is-developed');
+  });
   const watch = new IntersectionObserver(([entry]) => {
-    if (!card.isConnected) { watch.disconnect(); document.removeEventListener('headline-settled', settled); return; }
-    inView = entry.intersectionRatio >= .6;
-    if (!entry.isIntersecting) { card.classList.add('is-waiting'); card.classList.remove('is-developed'); rest(); }
-    else develop();
-  }, {threshold: [0, .6]});
-  watch.observe(card);
-  if (reduced.matches) card.classList.remove('is-waiting');
+    if (!card.isConnected) { watch.disconnect(); return; }
+    if (entry.intersectionRatio >= .55) {
+      if (card.classList.contains('is-waiting')) {
+        card.classList.remove('is-waiting');
+        section().classList.add('is-shown');
+        if (reduced.matches) card.classList.add('is-developed');
+      }
+    } else if (!entry.isIntersecting) {
+      card.classList.add('is-waiting'); card.classList.remove('is-developed'); rest();
+      section().classList.remove('is-shown');
+    }
+  }, {threshold: [0, .55]});
+  requestAnimationFrame(() => watch.observe(section()));
   return card;
 }
 
