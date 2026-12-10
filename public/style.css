@@ -524,7 +524,7 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
   align-items: center; justify-content: center; padding: 16px;
 }
 .story-archetype::before {
-  content: ''; position: absolute; inset: 16px; border-radius: 20px; background: #2a2622 url('./archetype-still-life.webp') center / cover;
+  content: ''; position: absolute; inset: 16px; border-radius: 20px; background: #2a2622 var(--arch-bg, url('./archetype-still-life.webp')) center / cover;
   scale: .86; opacity: 0;
 }
 /* The painting scales up into place as the section arrives, just ahead of the card. */
@@ -585,6 +585,8 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
   position: absolute; left: -18.32cqw; top: 18.29cqw; width: 140.46cqw; aspect-ratio: 1; clip-path: inset(26.4% 0 0 0);
   mix-blend-mode: multiply; pointer-events: none; user-select: none;
 }
+/* An illustration drawn to fit the card, shown whole below the text. */
+.arch-art--whole { left: -15.65cqw; top: 23.28cqw; width: 126.72cqw; clip-path: none; }
 .arch-texture {
   position: absolute; inset: -.44% -34.35% .29% -.38%; pointer-events: none; mix-blend-mode: hard-light;
   background: url('./card-texture.webp') center / cover;

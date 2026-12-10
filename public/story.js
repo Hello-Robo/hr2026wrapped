@@ -447,7 +447,13 @@ function curved(id, r, clockwise, offset, className, text) {
 // Three orbits, biggest first: the name runs over the top left, a line about
 // the two of you down the right, the rank under the bottom right.
 function topTeammates(person, people, setPortrait) {
-  const listed = (person.collaborators || []).map(id => people.find(p => p.id === id)).filter(Boolean);
+  // A collaborator is a teammate id, or {id, note} to give the line about the two of you.
+  const notes = new Map();
+  const listed = (person.collaborators || []).map(entry => {
+    const mate = people.find(p => p.id === (entry?.id ?? entry));
+    if (mate && entry?.note) notes.set(mate, entry.note);
+    return mate;
+  }).filter(Boolean);
   const others = people.filter(p => p.id !== person.id);
   const mock = MOCK_COLLABORATORS.map(id => others.find(p => p.id === id)).filter(Boolean);
   const mates = listed.length ? listed.slice(0, 3)
@@ -457,9 +463,9 @@ function topTeammates(person, people, setPortrait) {
   mates.forEach((mate, index) => {
     const item = el('li', 'story-orbit');
     const first = mate.name.split(' ')[0];
-    const line = shared[index]
+    const line = notes.get(mate) || (shared[index]
       ? 'You two spent countless hours on ' + shared[index]
-      : 'You two shared ' + MOCK_PROJECT_COUNTS[index] + ' projects';
+      : 'You two shared ' + MOCK_PROJECT_COUNTS[index] + ' projects');
     item.setAttribute('aria-label', `${index + 1}. ${mate.name}. ${line}`);
     const id = `story-orbit-${person.id}-${index}`;
     // Each part is its own layer: the ring, and one full-size SVG per label, so the
@@ -716,14 +722,11 @@ function slotMachine(row, emojis) {
 }
 function slack(person) {
   const emojis = (person.emojis?.length ? person.emojis : MOCK_EMOJIS).slice(0, 3);
-  const stats = person.slack || {};
   const row = el('p', 'story-emojis');
   row.setAttribute('role', 'img');
   row.setAttribute('aria-label', 'Your three emojis: ' + emojis.join(' '));
   slotMachine(row, emojis);
-  const number = value => value == null ? null : Number(value).toLocaleString('en-US');
-  const node = section('06', 'Your year in emojis', null, row,
-    facts([['Messages sent', number(stats.messages)], ['Reactions given', number(stats.reactions)], ['Favourite channel', stats.channel ?? null]]));
+  const node = section('06', 'Your year in emojis', null, row);
   node.classList.add('story-centered');
   return node;
 }
@@ -739,6 +742,7 @@ function archetype(person) {
   const type = person.archetype?.name ? {...MOCK_ARCHETYPE, ...person.archetype} : MOCK_ARCHETYPE;
   const node = section('07', 'Your archetype is ready', null, archetypeCard(person, type));
   node.classList.add('story-archetype');
+  if (type.background) node.style.setProperty('--arch-bg', `url('./${type.background}')`);
   // The design shows only the card on the painting; the heading stays for screen readers.
   node.querySelector('.story-head').classList.add('sr-only');
   return node;
@@ -753,7 +757,7 @@ function archetypeCard(person, type) {
   card.setAttribute('aria-label', 'Archetype card: ' + type.name);
   const tilt = el('div', 'arch-tilt');
   const face = el('div', 'arch-face');
-  const art = el('img', 'arch-art');
+  const art = el('img', type.crop === false ? 'arch-art arch-art--whole' : 'arch-art');
   art.src = type.image;
   art.alt = '';
   art.decoding = 'async';
