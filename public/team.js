@@ -8,12 +8,14 @@
 //   collaborators: ["hanna", "vlad", "olya"]  top 3 teammate ids, most frequent first;
 //                  or { "id": "hanna", "note": "…" } to write the line about the two of you
 //   emojis:        ["🚀", "☕", "🎉"]
-//   archetype:     { "name": "Explorer", "description": "…", "image": "….webp", "crop": false, "background": "….webp" }
-//                  crop: false shows the whole square illustration; background replaces the still-life painting
+//   archetype:     { "name": "Explorer", "description": "…", "image": "….webp", "crop": false, "art": [-72, 143, 643], "background": "….webp" }
+//                  crop: false shows the whole square illustration; art: [left, top, size] places it
+//                  in Figma pixels on the 524px-wide card instead; background replaces the still-life painting
 //   closing:       "A personal closing note"
 export const people = [
   {
     "id": "daria",
+    "joined": "2024-12-02",
     "timeZone": "Europe/Madrid",
     "name": "Daria",
     "city": "Valencia",
@@ -24,16 +26,39 @@ export const people = [
   },
   {
     "id": "hanna",
+    "joined": "2024-12-01",
     "timeZone": "Europe/Moscow",
     "name": "Hanna",
     "city": "Moscow",
     "country": "Russia",
     "lat": 55.756,
     "lon": 37.617,
-    "portrait": "hanna.webp"
+    "portrait": "hanna.webp",
+    "collaborators": [
+      { "id": "shak", "note": "Through thick and thin. He helped you grow." },
+      { "id": "olya", "note": "Was a major helping hand." },
+      { "id": "lily", "note": "You supported each other through the year" }
+    ],
+    "emojis": ["🤯", "❤️‍🔥", "🔨"],
+    "year": {
+      "clients": [
+        { "name": "Omni", "note": "Wow! This is cool" },
+        { "name": "PubCo", "note": "You fought to make finance pretty" }
+      ],
+      "industry": { "name": "Robotics & Finance", "note": "Mixing money with robots, working on complex financial system and brand system for artificial machines." },
+      "superpower": { "name": "Student expert", "note": "This year you were combining school and work without showing any lack in work quality. This makes you extra special!" }
+    },
+    "archetype": {
+      "name": "Give me more!",
+      "description": "One project, two project, school. You were always ready for more. Never backing up.",
+      "image": "archetype-hanna.webp",
+      "art": [-72, 143, 643],
+      "background": "archetype-battle.webp"
+    }
   },
   {
     "id": "olya",
+    "joined": "2025-10-26",
     "timeZone": "Europe/Zurich",
     "name": "Olya",
     "city": "Zurich",
@@ -42,7 +67,7 @@ export const people = [
     "lon": 8.542,
     "portrait": "olya.webp",
     "collaborators": [
-      { "id": "shak", "note": "You two went hand by hand on all projects this year" },
+      { "id": "shak", "note": "You two went hand in hand on all projects this year" },
       { "id": "vlad", "note": "You spent a lot of time building Geolava" },
       { "id": "daria", "note": "Helping each other in transition" }
     ],
@@ -74,6 +99,7 @@ export const people = [
   },
   {
     "id": "lily",
+    "joined": "2026-01-20",
     "timeZone": "Europe/Paris",
     "name": "Lily",
     "city": "Nice",
@@ -82,7 +108,7 @@ export const people = [
     "lon": 7.262,
     "portrait": "lily.webp",
     "collaborators": [
-      { "id": "shak", "note": "You two went hand by hand on all projects this year" },
+      { "id": "shak", "note": "You two went hand in hand on all projects this year" },
       { "id": "alex", "note": "Making projects move together" },
       { "id": "hanna", "note": "Got each others back on extra tasks" }
     ],

@@ -554,7 +554,7 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
 }
 .arch-face {
   position: absolute; inset: 0; overflow: clip; border-radius: inherit;
-  border: 2px solid #454545; color: #000; text-align: left;
+  color: #000; text-align: left;
   background: linear-gradient(174.8deg, #eee 2.9%, #fff 97.5%);
   box-shadow: 108px 137px 70px rgb(120 120 120 / .01), 61px 77px 59px rgb(120 120 120 / .05),
     27px 34px 44px rgb(120 120 120 / .08), 7px 9px 24px rgb(120 120 120 / .09);

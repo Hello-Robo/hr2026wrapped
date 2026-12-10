@@ -758,6 +758,12 @@ function archetypeCard(person, type) {
   const tilt = el('div', 'arch-tilt');
   const face = el('div', 'arch-face');
   const art = el('img', type.crop === false ? 'arch-art arch-art--whole' : 'arch-art');
+  // Exact placement from Figma: [left, top, size] in pixels on the 524px-wide card.
+  if (Array.isArray(type.art)) {
+    const [left, top, size] = type.art.map(px => (px / 5.24).toFixed(2) + 'cqw');
+    art.classList.add('arch-art--whole');
+    Object.assign(art.style, {left, top, width: size});
+  }
   art.src = type.image;
   art.alt = '';
   art.decoding = 'async';

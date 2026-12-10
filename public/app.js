@@ -58,22 +58,34 @@ let clockTimer;
 function showClock(person) {
   clearInterval(clockTimer);
   const zone = person.timeZone;
-  if (!zone) { $('#time-zone').textContent = $('#local-time').textContent = 'To be added'; return; }
-  const name = new Intl.DateTimeFormat('en-US', {timeZone: zone, timeZoneName: 'shortGeneric'})
-    .formatToParts(new Date()).find(part => part.type === 'timeZoneName')?.value;
-  const offset = new Intl.DateTimeFormat('en-US', {timeZone: zone, timeZoneName: 'shortOffset'})
-    .formatToParts(new Date()).find(part => part.type === 'timeZoneName')?.value;
-  $('#time-zone').textContent = (name ? name + ' · ' : '') + (offset || zone);
+  if (!zone) { $('#local-time').textContent = 'To be added'; return; }
   const tick = () => {
     $('#local-time').textContent = new Date().toLocaleTimeString('en-GB', {timeZone: zone, hour: '2-digit', minute: '2-digit'});
   };
   tick();
   clockTimer = setInterval(tick, 15000);
 }
+// The teammate who lives nearest, by great-circle distance between home cities.
+function closestTeammate(person) {
+  const rad = Math.PI / 180;
+  const distance = (a, b) => {
+    const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+    return 2 * Math.asin(Math.sqrt(h));
+  };
+  let best = null, bestDistance = Infinity;
+  for (const mate of people) {
+    if (mate.id === person.id || mate.lat == null || mate.lon == null) continue;
+    const d = distance(person, mate);
+    if (d < bestDistance) { best = mate; bestDistance = d; }
+  }
+  return best;
+}
 function showProfile(person) {
   $('.story-name').textContent = person.name;
   $('#location').textContent = person.city + ', ' + person.country;
   showClock(person);
+  $('#closest-teammate').textContent = closestTeammate(person)?.name ?? 'To be added';
   setPortrait($('.profile-photo'), person);
   renderStory($('#story'), person, people, setPortrait);
   showWishes(person.name, receivedWishes);
