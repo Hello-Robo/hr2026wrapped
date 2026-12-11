@@ -22,7 +22,29 @@ export const people = [
     "country": "Spain",
     "lat": 39.47,
     "lon": -0.376,
-    "portrait": "daria.webp"
+    "portrait": "daria.webp",
+    "collaborators": [
+      { "id": "vlad", "note": "You did a lot of great work on Geolava" },
+      { "id": "shak", "note": "He was your main supporting hand on Surfair" },
+      { "id": "olya", "note": "You helped each other with the transition" }
+    ],
+    "year": {
+      "clients": [
+        { "name": "Geolava", "note": "You helped build a ton of stuff to evolve Geolava." },
+        { "name": "Surfair", "note": "Complex systems were scared of you here." }
+      ],
+      "industry": { "name": "Geospatial", "note": "Looks like you loved working with maps or they loved working with you. This is the most common industry in your projects." },
+      "superpower": { "name": "Orchestrator", "note": "This year you kept your eye on engineers, chaotic approach of Hantz and organized all of it to align all the details." }
+    },
+    "archetype": {
+      "name": "Peace keeper bot DL4",
+      "description": "No matter how chaotic was the work, you always kept your cool and delivered the best results.",
+      "image": "archetype-daria.webp",
+      "art": [-41, 107, 684],
+      "background": "archetype-storm.webp"
+    },
+    "emojis": ["🐈", "🔨", "🙂‍↕️"],
+    "closing": "I’ve learned from the way you think in sequences. You see what needs to happen first and what comes after. You’re an anime freak, and I love how dedicated you are to getting better at what you do."
   },
   {
     "id": "hanna",
@@ -54,7 +76,8 @@ export const people = [
       "image": "archetype-hanna.webp",
       "art": [-72, 143, 643],
       "background": "archetype-battle.webp"
-    }
+    },
+    "closing": "I love your designer mind. The way you pay attention to details and keep pushing the bar for what design should be makes me better at my own work as a design director. you always push me as a designer."
   },
   {
     "id": "olya",
@@ -85,7 +108,8 @@ export const people = [
       "description": "This year you’ve done outstanding work in design but the best part was having a cat by your side.",
       "image": "archetype-robot.webp",
       "background": "archetype-cats.webp"
-    }
+    },
+    "closing": "You never stop surprising me. You’re fun to be around, and I know I’ll always have a beer buddy in you. In our last interview with a designer, you said, “I love two things at Hello Robo: people and robots.” It reminded me why i started this company."
   },
   {
     "id": "alex",
@@ -95,7 +119,8 @@ export const people = [
     "country": "Georgia",
     "lat": 41.715,
     "lon": 44.827,
-    "portrait": "alex.webp"
+    "portrait": "alex.webp",
+    "closing": "I’ve learned from how much you care about flow. You want one thing to move smoothly into the next, and then into the next. That’s something I notice in your work."
   },
   {
     "id": "lily",
@@ -126,7 +151,8 @@ export const people = [
       "description": "You took your time, enjoyed southern french sun and got carried away by art. Brought that chill to work to share with others.",
       "image": "archetype-lily.webp",
       "crop": false
-    }
+    },
+    "closing": "I keep noticing how grounded you are and how you take things as they are, without distorting them. Talking with you feels like talking with a grown-up, in the best way."
   },
   {
     "id": "shak",
@@ -156,6 +182,7 @@ export const people = [
     "country": "United States",
     "lat": 40.713,
     "lon": -74.006,
-    "portrait": "vlad.webp"
+    "portrait": "vlad.webp",
+    "closing": "What I learned from you this year is resilience. I see it in how you handle things in life and at work. Things can look not so bright sometimes, but that doesn’t mean it’s time to give up."
   }
 ];

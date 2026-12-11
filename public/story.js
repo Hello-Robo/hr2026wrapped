@@ -817,9 +817,9 @@ function archetypeCard(person, type) {
   return card;
 }
 
-// Placeholder until the company's real closing message is written.
+// Closing message (Figma "Shot 43"): the intro is shared, the quote is each teammate's own `closing`.
 const MOCK_CLOSING = {
-  text: 'May the new year bring you exciting opportunities, meaningful experiences, and plenty of reasons to smile. Keep exploring, creating, and turning your boldest ideas into reality. Wishing you happiness, good health, and an incredible year ahead!',
+  intro: 'I always try to learn from the people around me.\nAnd because I work with you guys the most, I learn a lot from you. I wanted to tell you a few things I’ve noticed this year, and what I’ve learned from you.',
   author: 'Shak'
 };
 
@@ -838,7 +838,8 @@ function closing(person) {
   brand.append('Hello Robo', el('br'), 'Wrapped 2026');
   const body = el('figure', 'closing-body');
   const quote = el('blockquote', 'closing-quote');
-  quote.append(el('p', 'story-quote', '“' + message.text + '”'));
+  if (message.intro) quote.append(el('p', 'closing-intro', message.intro));
+  quote.append(message.text ? el('p', 'story-quote', message.text) : pending());
   const by = el('figcaption', 'closing-by');
   const rule = el('span', 'closing-rule is-waiting');
   // The name is kept out of the section's glitch so it can follow the line.
