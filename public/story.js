@@ -48,11 +48,12 @@ function tenure(person) {
   let joined = new Date((person.joined || MOCK_JOINED) + 'T00:00:00');
   if (isNaN(joined)) joined = new Date(MOCK_JOINED + 'T00:00:00');
   const days = Math.max(0, Math.floor((Date.now() - joined) / DAY));
-  const month = joined.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
+  // `joinedLabel` swaps the month for a title, like "THE OG".
+  const month = person.joinedLabel || joined.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
   const node = section('03', 'Days of being Robo', null,
     facts([['Joined Hello Robo', month], ['Days with Hello Robo', days.toLocaleString('en-US') + ' days']]));
   node.classList.add('story-centered', 'story-tenure');
-  node.append(dayPile(days));
+  node.append(dayPile(days, person.dotScale || 1));
   return node;
 }
 
@@ -70,7 +71,7 @@ function seeded(seed) {
 // drop from the top of the screen, bounce off the heading and stats (or lodge
 // in the gaps between letters) and heap up at the foot of the section. The
 // cursor pushes them around afterwards.
-function dayPile(count) {
+function dayPile(count, scale = 1) {
   const canvas = el('canvas', 'story-days');
   canvas.setAttribute('aria-hidden', 'true');
   const context = canvas.getContext('2d');
@@ -99,7 +100,8 @@ function dayPile(count) {
     base = Math.min(width * (width < 700 ? .9 : .6), pile / .45);
     const cell = base / Math.max(3, Math.round(2 * Math.sqrt(1.2 * count)));
     // 20% larger grains than the plain fit (limits scaled to match).
-    radius = 1.2 * Math.max(2, Math.min(11.9, cell * .396));
+    // `scale` lets one person's grains run bigger than the fit.
+    radius = scale * 1.2 * Math.max(2, Math.min(11.9, cell * .396));
   }
 
   // Rasterise the section's text into a hit mask, glyph by glyph, so dots
@@ -448,8 +450,16 @@ function curved(id, r, clockwise, offset, className, text) {
 // the two of you down the right, the rank under the bottom right.
 function topTeammates(person, people, setPortrait) {
   // A collaborator is a teammate id, or {id, note} to give the line about the two of you.
+  // Or {group: [ids], name, note}: several teammates tumbling into one orbit.
   const notes = new Map();
   const listed = (person.collaborators || []).map(entry => {
+    if (Array.isArray(entry?.group)) {
+      const members = entry.group.map(id => people.find(p => p.id === id)).filter(Boolean);
+      if (!members.length) return null;
+      const group = {name: entry.name || 'Everyone', members};
+      if (entry.note) notes.set(group, entry.note);
+      return group;
+    }
     const mate = people.find(p => p.id === (entry?.id ?? entry));
     if (mate && entry?.note) notes.set(mate, entry.note);
     return mate;
@@ -466,7 +476,8 @@ function topTeammates(person, people, setPortrait) {
     const line = notes.get(mate) || (shared[index]
       ? 'You two spent countless hours on ' + shared[index]
       : 'You two shared ' + MOCK_PROJECT_COUNTS[index] + ' projects');
-    item.setAttribute('aria-label', `${index + 1}. ${mate.name}. ${line}`);
+    const label = mate.members ? `${mate.name}: ${mate.members.map(m => m.name).join(', ')}` : mate.name;
+    item.setAttribute('aria-label', mate.members ? label : `${index + 1}. ${label}. ${line}`);
     const id = `story-orbit-${person.id}-${index}`;
     // Each part is its own layer: the ring, and one full-size SVG per label, so the
     // entrance can move a label by turning its whole SVG (on the GPU) instead of
@@ -479,20 +490,120 @@ function topTeammates(person, people, setPortrait) {
     // The ring is a plain bordered circle; its entrance sweeps a mask round from 12 o'clock.
     const ring = el('span', 'story-orbit-ring');
     ring.setAttribute('aria-hidden', 'true');
-    const labels = [
-      layer(...curved(id + '-name', 142, true, '14%', 'story-orbit-name', first)),
-      layer(...curved(id + '-line', 172, true, '41%', 'story-orbit-line', line)),
-      layer(...curved(id + '-rank', 176, false, '36%', 'story-orbit-rank', 'N ' + (index + 1))),
-    ];
+    // A group orbit carries only its name, so the heap of portraits has the room.
+    const labels = mate.members
+      ? [layer(...curved(id + '-name', 142, true, '14%', 'story-orbit-name', first))]
+      : [
+        layer(...curved(id + '-name', 142, true, '14%', 'story-orbit-name', first)),
+        layer(...curved(id + '-line', 172, true, '41%', 'story-orbit-line', line)),
+        layer(...curved(id + '-rank', 176, false, '36%', 'story-orbit-rank', 'N ' + (index + 1))),
+      ];
     labels.forEach(label => label.classList.add('story-orbit-label'));
-    const photo = el('span', 'photo story-orbit-photo');
+    let photo;
+    if (mate.members) {
+      photo = portraitPile(mate.members, setPortrait);
+      item.drop = photo.drop;
+      item.undrop = photo.undrop;
+    } else {
+      photo = el('span', 'photo story-orbit-photo');
+      setPortrait(photo, mate);
+    }
     photo.setAttribute('aria-hidden', 'true');
-    setPortrait(photo, mate);
     item.append(ring, photo, ...labels);
     list.append(item);
   });
   orbitEntrance(list);
   return list;
+}
+
+// Several portraits in one orbit: they drop in through the top of the circle,
+// knock into each other and settle in a heap at the bottom, like the day balls.
+// Positions are in units of the circle's radius, measured from its centre.
+function portraitPile(members, setPortrait) {
+  const pile = el('span', 'story-orbit-photo story-orbit-pile');
+  const r = members.length > 4 ? .25 : .31;
+  const random = seeded(members.length * 7919);
+  const balls = members.map(member => {
+    const photo = el('span', 'photo story-pile-photo');
+    photo.style.width = (r * 100) + '%';
+    setPortrait(photo, member);
+    pile.append(photo);
+    return {photo, x: 0, y: 0, px: 0, py: 0, inside: false};
+  });
+  // Many relaxation passes a frame, so a stack holds its shape instead of the
+  // lower portraits sinking into each other under the weight above.
+  const gravity = .0016, passes = 12;
+  let frame = 0, start = 0, settledFor = 0;
+
+  function place() {
+    for (const b of balls) b.photo.style.transform = `translate(${((b.x - r) / (2 * r) * 100).toFixed(2)}%, ${((b.y - r) / (2 * r) * 100).toFixed(2)}%)`;
+  }
+  function reset() {
+    cancelAnimationFrame(frame);
+    balls.forEach((b, i) => {
+      b.x = b.px = (random() - .5) * .7;
+      b.y = b.py = -1 - r - i * (2.1 * r);
+      b.inside = false;
+    });
+    settledFor = 0;
+    place();
+  }
+  function step() {
+    let moving = 0;
+    for (const b of balls) {
+      const vx = (b.x - b.px) * .995, vy = (b.y - b.py) * .995;
+      b.px = b.x; b.py = b.y;
+      b.x += vx; b.y += vy + gravity;
+    }
+    for (let k = 0; k < passes; k++) {
+      for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
+        const a = balls[i], b = balls[j];
+        if (!a.inside && !b.inside) continue;
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6, overlap = 2 * r - d;
+        if (overlap <= 0) continue;
+        const nx = dx / d, ny = dy / d, ha = overlap / 2;
+        a.x -= nx * ha; a.y -= ny * ha; b.x += nx * ha; b.y += ny * ha;
+      }
+      // The rim: a portrait that has dropped in stays inside the bowl.
+      for (const b of balls) {
+        const d = Math.hypot(b.x, b.y), limit = 1 - r;
+        if (!b.inside) { if (d < limit) b.inside = true; else continue; }
+        if (d > limit) { b.x *= limit / d; b.y *= limit / d; }
+      }
+    }
+    // Contact friction: portraits touching something lose some sideways drift.
+    for (const b of balls) {
+      if (!b.inside) continue;
+      const touching = Math.hypot(b.x, b.y) > 1 - r - .005
+        || balls.some(o => o !== b && Math.hypot(o.x - b.x, o.y - b.y) < 2 * r + .005);
+      if (touching) { b.px += (b.x - b.px) * .08; b.py += (b.y - b.py) * .08; }
+    }
+    for (const b of balls) moving = Math.max(moving, Math.hypot(b.x - b.px, b.y - b.py));
+    return moving;
+  }
+  function run(now) {
+    if (now >= start) {
+      settledFor = step() < .0004 ? settledFor + 1 : 0;
+      place();
+      if (settledFor > 30) return;
+    }
+    frame = requestAnimationFrame(run);
+  }
+  pile.undrop = reset;
+  pile.drop = delay => {
+    reset();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      for (let i = 0; i < 1200; i++) step();
+      place();
+      return;
+    }
+    start = performance.now() + delay;
+    frame = requestAnimationFrame(run);
+  };
+  reset();
+  // Without the entrance (reduced motion), show the heap already settled.
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) pile.drop(0);
+  return pile;
 }
 
 // Once the headline has glitched in, each orbit enters in turn, biggest first:
@@ -509,6 +620,7 @@ function orbitEntrance(list) {
   const reset = () => {
     playing.forEach(animation => animation.cancel());
     playing = [];
+    [...list.children].forEach(item => item.undrop?.());
     list.classList.remove('is-entering');
   };
   const enter = () => {
@@ -518,7 +630,8 @@ function orbitEntrance(list) {
       playing.push(item.querySelector('.story-orbit-ring').animate(
         [{'--sweep': '0deg'}, {'--sweep': '360deg'}],
         {duration: 700, delay: at, easing: EASE_OUT, fill: 'backwards'}));
-      playing.push(item.querySelector('.story-orbit-photo').animate(
+      if (item.drop) item.drop(at + 160);
+      else playing.push(item.querySelector('.story-orbit-photo').animate(
         [{opacity: 0, transform: 'scale(.6)'}, {opacity: 1, transform: 'none'}],
         {duration: 520, delay: at + 160, easing: EASE_OUT, fill: 'backwards'}));
       item.querySelectorAll('.story-orbit-label').forEach((label, order) => {
@@ -768,8 +881,12 @@ function archetypeCard(person, type) {
   art.alt = '';
   art.decoding = 'async';
   const print = el('div', 'arch-print');
-  print.append(el('span', 'arch-owner', person.name), el('span', 'arch-year', '2026'),
-    el('p', 'arch-name', type.name), el('p', 'arch-desc', type.description || ''), art);
+  // Title and description flow together, so a one-line title pulls the text up.
+  const copy = el('div', 'arch-copy');
+  const name = el('p', 'arch-name', type.name);
+  if (type.nameLineHeight) name.style.lineHeight = type.nameLineHeight;
+  copy.append(name, el('p', 'arch-desc', type.description || ''));
+  print.append(el('span', 'arch-owner', person.name), el('span', 'arch-year', '2026'), copy, art);
   face.append(print, el('span', 'arch-texture'));
   tilt.append(el('span', 'arch-frame'), face, el('span', 'arch-glare'));
   card.append(tilt);

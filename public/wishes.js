@@ -51,14 +51,31 @@ function animateFold(target) {
   tick(started);
 }
 
-function openPaper(button, name, text, angle) {
+function openPaper(button, name, wish, angle) {
   if (active) return;
   const start = button.getBoundingClientRect();
   document.querySelector('#paper-to').textContent = 'For ' + name;
-  document.querySelector('#paper-text').textContent = text;
+  const message = document.querySelector('#paper-text');
+  message.textContent = typeof wish === 'string' ? wish : wish.text;
   document.querySelector('#paper-text').scrollTop = 0;
   object.style.transform = '';
   reader.showModal();
+  if (wish.signature) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('aria-label','Signature');
+    svg.setAttribute('fill','none');
+    svg.setAttribute('stroke','currentColor');
+    svg.setAttribute('stroke-width','2.5');
+    svg.setAttribute('stroke-linecap','round');
+    for (const d of wish.signature) {
+      const path = document.createElementNS(svg.namespaceURI,'path');
+      path.setAttribute('d',d);
+      svg.append(path);
+    }
+    message.append(svg);
+    const {x,y,width,height} = svg.getBBox();
+    svg.setAttribute('viewBox',[x-6,y-6,width+12,height+12].join(' '));
+  }
   const end = object.getBoundingClientRect();
   active = {button,angle,scale:start.width/end.width,
     dx:start.left+start.width/2-end.left-end.width/2,

@@ -1,3 +1,4 @@
+import { showGiving } from './giving.js';
 import { createIntro } from './intro.js';
 import { splitGlyphs, glitchIn, glitchOnView } from './glitch.js';
 import landRows from './land.js';
@@ -101,7 +102,7 @@ const markers = $('#markers');
 const marks = people.map((person, index) => {
   const pin = document.createElement('button');
   pin.className = 'pin';
-  pin.setAttribute('aria-label', 'Open '+person.name+'’s profile in ' + person.city);
+  pin.setAttribute('aria-label', person.name + ', ' + person.city);
   pin.style.setProperty('--delay', (-index * .42) + 's');
   markers.append(pin);
   const neighbors = people.filter(p => p.lat === person.lat && p.lon === person.lon);
@@ -109,25 +110,93 @@ const marks = people.map((person, index) => {
   return { person, pin, point: vector(person.lon, person.lat), offset: slot * 20, x: 0, y: 0 };
 });
 
+// Nearby cities share touch space: a pointer picks the nearest visible dot.
+function nearestMark(event) {
+  const bounds = markers.getBoundingClientRect();
+  const x = event.clientX - bounds.left, y = event.clientY - bounds.top;
+  let selected = null, nearest = Infinity;
+  for (const mark of marks) {
+    if (mark.pin.hidden) continue;
+    const distance = Math.hypot(mark.x - x, mark.y - y);
+    if (distance < nearest) {
+      nearest = distance;
+      selected = mark;
+    }
+  }
+  return selected;
+}
+
+// A label over a dot: the teammate's name on hover or focus. Clicking someone
+// else's dot on a profile opens it into an offer to leave them a wish.
+const tip = document.createElement('div');
+tip.className = 'pin-tip';
+tip.hidden = true;
+const tipName = document.createElement('span');
+tipName.className = 'pin-tip-name';
+const tipWish = document.createElement('a');
+tipWish.className = 'pin-tip-wish';
+tip.append(tipName, tipWish);
+markers.append(tip);
+let tipMark = null, tipOpen = false;
+function showTip(mark, open = false) {
+  tipMark = mark;
+  tipOpen = open;
+  tipName.textContent = mark.person.name;
+  tipWish.hidden = !open;
+  if (open) {
+    tipWish.href = '#' + mark.person.id + '/wish';
+    tipWish.textContent = 'Leave ' + mark.person.name + ' a wish →';
+  }
+  tip.classList.toggle('is-open', open);
+  placeTip();
+}
+function hideTip() {
+  tipMark = null;
+  tipOpen = false;
+  tip.hidden = true;
+}
+function placeTip() {
+  if (!tipMark) return;
+  tip.hidden = tipMark.pin.hidden;
+  tip.style.left = tipMark.x + 'px';
+  tip.style.top = tipMark.y + 'px';
+}
+markers.addEventListener('pointermove', event => {
+  if (tipOpen || !event.target.classList.contains('pin')) return;
+  const mark = nearestMark(event);
+  if (mark && mark !== tipMark) showTip(mark);
+});
+markers.addEventListener('pointerout', event => {
+  if (!tipOpen && event.target.classList.contains('pin') && !event.relatedTarget?.classList?.contains('pin')) hideTip();
+});
+markers.addEventListener('focusin', event => {
+  const mark = marks.find(mark => mark.pin === event.target);
+  if (mark && !tipOpen) showTip(mark);
+});
+markers.addEventListener('focusout', event => {
+  if (!markers.contains(event.relatedTarget)) hideTip();
+});
+document.addEventListener('pointerdown', event => {
+  if (tipOpen && !markers.contains(event.target)) hideTip();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && tipOpen) {
+    const pin = tipMark.pin;
+    hideTip();
+    pin.focus();
+  }
+});
+
 markers.addEventListener('click', event => {
   let selected = marks.find(mark => mark.pin === event.target);
   if (!selected) return;
-  // Nearby cities share touch space. Pick the nearest visible dot for pointer clicks.
-  if (event.detail > 0) {
-    const bounds = markers.getBoundingClientRect();
-    const x = event.clientX - bounds.left, y = event.clientY - bounds.top;
-    let nearest = Infinity;
-    for (const mark of marks) {
-      if (mark.pin.hidden) continue;
-      const distance = Math.hypot(mark.x - x, mark.y - y);
-      if (distance < nearest) {
-        nearest = distance;
-        selected = mark;
-      }
-    }
-  }
+  if (event.detail > 0) selected = nearestMark(event) || selected;
   cancelAnimationFrame(glide);
-  if (selected.person.id === unlocked) $('#employee').focus();
+  if (selected.person.id === unlocked) { hideTip(); $('#employee').focus(); }
+  else if (unlocked) {
+    if (tipOpen && tipMark === selected) hideTip();
+    else showTip(selected, true);
+  }
   else location.hash = selected.person.id;
 });
 function render(){
@@ -182,6 +251,7 @@ function render(){
     mark.pin.style.left = mark.x + 'px';
     mark.pin.style.top = mark.y + 'px';
   }
+  placeTip();
 }
 function queue(){if(!frame)frame=requestAnimationFrame(render)}
 // Animation loops draw in the same frame they update, at most once per frame,
@@ -251,9 +321,9 @@ function glitchHome() {
 const wheel = createWheel($('#team'), people, setPortrait);
 createPager(() => document.body.dataset.screen === 'stage');
 
-// The fixed back button takes on the colour of whatever is behind it:
+// The fixed close button takes on the colour of whatever is behind it:
 // black on the archetype section, orange on the year cards and the closing disc.
-const back = $('.story-back');
+const back = $('.story-close');
 let backFrame = 0;
 function syncBack() {
   backFrame = 0;
@@ -269,17 +339,51 @@ addEventListener('scroll', queueBack, {passive: true});
 addEventListener('resize', queueBack);
 document.addEventListener('transitionend', event => { if (event.target.classList?.contains('closing-disc')) queueBack(); });
 
-let unlocked = null, receivedWishes = [], recipient = null, wishId;
+let unlocked = null, receivedWishes = [], recipient = null;
+let access, releaseTimer, returnScreen;
+let listScroll = 0;
+
+function setAccess(result) {
+  access = result;
+  unlocked = result.session.member;
+  receivedWishes = result.wishes || [];
+}
+
+async function refreshAccess() {
+  const current = access;
+  if (!current) return;
+  try {
+    const result = await send('unlock', {session:current.session}, current.session.member);
+    if (access !== current || document.body.dataset.screen !== 'giving') return;
+    setAccess(result);
+    renderGiving();
+  } catch (error) {
+    if (access === current && document.body.dataset.screen === 'giving') {
+      $('#instructions').textContent = error.message;
+    }
+  }
+}
+
+function renderGiving() {
+  clearTimeout(releaseTimer);
+  const focused = document.activeElement?.dataset.to;
+  showGiving(access);
+  if (focused) $('#recipient-list').querySelector('[data-to="' + focused + '"]')?.focus({preventScroll:true});
+  if (access.now < access.release) {
+    const nextDay = (access.release - access.now) % 86400000 || 86400000;
+    releaseTimer = setTimeout(refreshAccess, nextDay + 1000);
+  }
+}
 let navigation = 0;
 let rotationTimer;
 
-// The globe drifts on the password screen and behind panel 01, until it flies to the city.
+// The globe drifts behind panel 01 until it flies to the city.
 let zoomed = false;
 function syncGateRotation() {
   cancelAnimationFrame(rotationTimer);
   rotationTimer = 0;
   const screen = document.body.dataset.screen;
-  const drifting = screen === 'gate' || (screen === 'stage' && !zoomed);
+  const drifting = screen === 'stage' && !zoomed;
   if (!drifting || reduced.matches || document.hidden) return;
 
   // Drift every frame rather than on a 24fps timer, so the turn is smooth.
@@ -340,25 +444,51 @@ function showRoute() {
   const [id, target] = location.hash.slice(1).split('/');
   recipient = people.find(person => person.id === id);
   let screen = recipient ? 'gate' : (id ? 'team' : 'intro');
-  if (recipient && target === 'wish') screen = 'compose';
-  if (recipient && target === 'globe' && unlocked === id) screen = 'stage';
-  if (recipient && target === 'globe' && unlocked !== id) history.replaceState(null,'','#'+id);
-  if (screen !== 'stage') {
-    clearInterval(clockTimer);
+  const previousScreen = document.body.dataset.screen;
+  const mine = recipient && unlocked === id;
+  if (mine && (target === 'wishes' || target === 'globe')) {
+    screen = target === 'globe' && access.wishes ? 'stage' : 'giving';
+  } else if (recipient && target === 'wish' && unlocked && !mine) {
+    screen = 'compose';
+  }
+  if (screen === 'giving' && target !== 'wishes') history.replaceState(null,'','#'+id+'/wishes');
+  if (screen === 'gate' && target) history.replaceState(null,'','#'+id);
+  hideTip();
+  clearTimeout(releaseTimer);
+  if (screen !== 'stage') clearInterval(clockTimer);
+  if (!['stage','giving','compose'].includes(screen)) {
     unlocked = null;
+    access = null;
+    $('#story').replaceChildren();
+    $('#recipient-list').replaceChildren();
     receivedWishes = [];
     $('#password').value = '';
   }
-  const hasMap = screen === 'gate' || screen === 'stage';
-  const previousScreen = document.body.dataset.screen;
+  const giving = $('#giving');
+  if (screen === 'compose') {
+    if (previousScreen !== 'compose') returnScreen = previousScreen;
+    if (previousScreen === 'giving') listScroll = window.scrollY;
+  }
+  const fromList = screen === 'compose' && returnScreen !== 'stage';
+  const origin = fromList && previousScreen === 'giving' && !reduced.matches
+    ? giving.querySelector('[data-to="' + id + '"]') : null;
+  const card = origin?.getBoundingClientRect();
+  const outgoing = $('#compose iframe');
+  const closingWish = screen === 'giving' && previousScreen === 'compose' &&
+    !reduced.matches && outgoing?.contentWindow.closeToCard;
+  giving.querySelector('.wish-origin')?.classList.remove('wish-origin');
+  origin?.classList.add('wish-origin');
+  document.body.toggleAttribute('data-opening-wish', !!card);
+  document.body.toggleAttribute('data-closing-wish', !!closingWish);
   $('#team').hidden = screen !== 'team';
-  $('#compose').hidden = screen !== 'compose';
-  $('#gate').hidden = !hasMap;
-  $('#gate').inert = screen !== 'gate';
-  $('#workspace').hidden = !hasMap;
-  $('#workspace').inert = screen !== 'stage';
+  if (!closingWish) $('#compose').replaceChildren();
+  $('#compose').hidden = screen !== 'compose' && !closingWish;
+  $('#gate').hidden = screen !== 'gate';
+  giving.hidden = screen !== 'giving' && !fromList;
+  giving.inert = screen !== 'giving' || !!closingWish;
+  $('#workspace').hidden = screen !== 'stage';
   document.body.dataset.screen = screen;
-  shiftGlobe(previousScreen !== 'gate' && previousScreen !== 'stage');
+  shiftGlobe(true);
   syncGateRotation();
   document.title = (recipient ? recipient.name + ' · ' : '') + 'Hello Robo Wrapped 2026';
   if (screen === 'intro') { intro.play(); return; }
@@ -374,44 +504,89 @@ function showRoute() {
     return;
   }
   intro.hide();
-  wheel.park(recipient.id);
-  for (const a of document.querySelectorAll('.member-link')) a.href = '#'+id;
+  if (previousScreen === 'team') wheel.park(null);
+  else if (previousScreen === 'intro') wheel.park(recipient.id);
   if (screen === 'gate') {
-    longitude = worldView.lon;
-    latitude = worldView.lat;
-    flightProgress = 0;
-    zoomed = false;
-    measure();
-    queue();
     $('#gate-title').textContent = 'Welcome ' + recipient.name;
     $('#password-form').reset();
     $('#password-form button').disabled = false;
     $('#password-feedback').textContent = '';
-    $('#wish-link').href = '#'+id+'/wish';
-    $('#note-title').textContent = 'Leave a wish for next year for ' + recipient.name;
-    loadMap().then(() => { mapReady = true; queue(); }).catch(() => {});
-    $('#password').focus({preventScroll:true});
+  } else if (screen === 'giving') {
+    const previousId = outgoing?.dataset.person;
+    if (access.preview && access.wishes) setAccess({...access, wishes:null, profile:null});
+    renderGiving();
+    window.scrollTo(0, previousScreen === 'compose' ? listScroll : 0);
+    const destination = previousId && giving.querySelector('[data-to="' + previousId + '"]');
+    if (previousScreen === 'compose' && !closingWish) refreshAccess();
+    if (closingWish && destination) {
+      const version = navigation;
+      destination.classList.add('wish-origin');
+      outgoing.inert = true;
+      outgoing.classList.add('opening');
+      closingWish(destination.getBoundingClientRect()).finally(() => {
+        if (navigation !== version) return;
+        outgoing.remove();
+        $('#compose').hidden = true;
+        document.body.removeAttribute('data-closing-wish');
+        giving.inert = false;
+        destination.focus({preventScroll:true});
+        refreshAccess();
+      });
+    } else {
+      $('#release-title').focus({preventScroll:true});
+    }
+    return;
   } else if (screen === 'compose') {
-    wishId = crypto.randomUUID();
-    $('#wish-title').textContent = 'For '+recipient.name;
-    $('#wish-form').reset();
-    $('#wish-form').hidden = false;
-    $('#wish-form button').disabled = false;
-    $('#sent').hidden = true;
-    $('#wish-feedback').textContent = '';
-    $('#wish').focus({preventScroll:true});
+    const frame = document.createElement('iframe');
+    if (card) frame.style.opacity = '0';
+    frame.dataset.person = id;
+    frame.title = 'Write a wish for ' + recipient.name;
+    frame.src = './wish.html';
+    const version = navigation;
+    const wishId = crypto.randomUUID();
+    frame.onload = () => {
+      if (navigation !== version) return;
+      const opened = frame.contentWindow.configureWish({
+        card,
+        name: recipient.name,
+        back: '#' + unlocked + (fromList ? '/wishes' : '/globe'),
+        backLabel: fromList ? 'Back to teammates' : 'Back to your profile',
+        async deliver(text, signature) {
+          if (navigation !== version) throw new Error('This page has changed.');
+          const result = await send('wish', {id:wishId, text, signature, session:access.session});
+          if (!result.saved) throw new Error('Please try again.');
+          if (navigation !== version) return;
+          if (!access.given.includes(id)) access.given.push(id);
+        }
+      });
+      if (card) {
+        frame.style.opacity = '';
+        frame.classList.add('opening');
+        opened.finally(() => {
+          if (navigation !== version) return;
+          origin.classList.remove('wish-origin');
+          document.body.removeAttribute('data-opening-wish');
+        });
+      }
+    };
+    $('#compose').append(frame);
   } else {
-    showProfile(recipient);
+    longitude = worldView.lon;
+    latitude = worldView.lat;
+    flightProgress = 0;
+    measure();
+    loadMap().then(() => { mapReady = true; queue(); }).catch(() => {});
+    showProfile({...recipient, ...access.profile});
     document.title = recipient.name + ' Robo Wrapped 2026';
     zoomed = false;
     syncGateRotation();
     $('#employee').focus({preventScroll:true});
   }
-  window.scrollTo(0,0);
+  if (!fromList) window.scrollTo(0,0);
 }
 
-async function send(action, data) {
-  const response = await fetch('/api/'+recipient.id+'/'+action,{
+async function send(action, data, member = recipient.id) {
+  const response = await fetch('/api/'+member+'/'+action,{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
   });
   const result = await response.json();
@@ -419,20 +594,34 @@ async function send(action, data) {
   return result;
 }
 
+$('#preview-wrapped').onclick = async event => {
+  const button = event.currentTarget;
+  const version = navigation;
+  button.disabled = true;
+  try {
+    const result = await send('unlock', {session:access.session, preview:true});
+    if (navigation !== version || !result.wishes) return;
+    setAccess(result);
+    location.hash = unlocked + '/globe';
+  } catch (error) {
+    if (navigation === version) $('#instructions').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+
 $('#password-form').addEventListener('submit',async event=>{
   event.preventDefault();
   const version = navigation, person = recipient;
   const button = $('#password-form button');
   if (button.disabled) return;
   button.disabled = true;
-  $('#password-feedback').textContent = 'Opening…';
+  $('#password-feedback').textContent = '';
   try {
     const result = await send('unlock',{password:$('#password').value});
     if (navigation !== version) return;
-    unlocked = person.id;
-    receivedWishes = result.wishes;
-    $('#password').value = '';
-    location.hash = person.id+'/globe';
+    setAccess(result);
+    location.hash = person.id+'/wishes';
   } catch (error) {
     if (navigation !== version) return;
     $('#password-feedback').textContent = error.message;
@@ -440,41 +629,73 @@ $('#password-form').addEventListener('submit',async event=>{
   } finally { if (navigation===version) button.disabled = false; }
 });
 
-$('#wish-form').addEventListener('submit',async event=>{
-  event.preventDefault();
-  const version = navigation, button = $('#wish-form button');
-  if (button.disabled) return;
-  const text = $('#wish').value.trim();
-  if (!text) { $('#wish-feedback').textContent = 'Write a message first.'; return; }
-  button.disabled = true;
-  $('#wish-feedback').textContent = 'Sending…';
-  try {
-    await send('wish',{id:wishId,text});
-    if (navigation !== version) return;
-    $('#wish-form').hidden = true;
-    $('#sent-copy').textContent = recipient.name+' can read your note in their Wrapped.';
-    $('#sent').hidden = false;
-    $('#sent a').focus();
-  } catch (error) {
-    if (navigation===version) $('#wish-feedback').textContent = error.message;
-  } finally { if (navigation===version) button.disabled = false; }
-});
-
-// Picking yourself on the wheel dives into the password screen: your avatar grows
-// and fades while the wheel falls away and the gate settles in underneath.
+// Keep each transition scoped to a specific pair of screens. Direct links and
+// the letter's own opening and closing animations use the normal router.
+let activeTransition;
 window.addEventListener('hashchange', () => {
   const from = document.body.dataset.screen;
   const [id, target] = location.hash.slice(1).split('/');
-  const between = (from === 'team' && id && !target) || (from === 'gate' && !id);
-  if (!between || !document.startViewTransition || document.visibilityState !== 'visible' || matchMedia('(prefers-reduced-motion: reduce)').matches) return showRoute();
-  const chosen = from === 'team' && [...document.querySelectorAll('#cards a')].find(a => a.getAttribute('href') === '#' + id);
-  if (chosen) chosen.style.viewTransitionName = 'chosen-avatar';
-  document.documentElement.dataset.flow = from === 'team' ? 'to-gate' : 'to-team';
-  const transition = document.startViewTransition(showRoute);
-  transition.ready.catch(() => {});
+  const flow = from === 'team' && id && !target ? 'to-gate'
+    : from === 'gate' && target === 'wishes' && unlocked === id ? 'to-list'
+    : from === 'giving' && id === unlocked && !target ? 'to-password'
+    : from === 'gate' && id === 'team' ? 'to-team' : null;
+  activeTransition?.skipTransition();
+  if (!flow || !document.startViewTransition || document.hidden || reduced.matches) {
+    showRoute();
+    if (flow === 'to-list') $('#password').value = '';
+    return;
+  }
+
+  const root = document.documentElement;
+  const returning = flow === 'to-team';
+  const portraitId = returning ? recipient.id : id;
+  const portrait = (returning || flow === 'to-gate') &&
+    [...document.querySelectorAll('#cards a:not([hidden])')].find(link => link.hash === '#' + portraitId);
+  const start = portrait && (returning ? $('#gate-title') : portrait).getBoundingClientRect();
+  if (portrait) portrait.style.viewTransitionName = 'chosen-avatar';
+
+  // The old screen becomes a snapshot. Give its staggered items individual
+  // layers so they can leave in the opposite order after the route changes.
+  const parts = returning ? [...$('#password-form').children]
+    : flow === 'to-password' ? [...document.querySelectorAll(
+      '#release-title, #instructions, #view-wrapped, .wish-progress, .recipient-row')] : [];
+  parts.forEach((element, index) => {
+    element.style.viewTransitionName = 'depart-' + index;
+  });
+  root.dataset.flow = flow;
+  const transition = document.startViewTransition(() => {
+    showRoute();
+    if (flow === 'to-list') $('#password').value = '';
+    if (portrait) {
+      const end = (returning ? portrait : $('#gate-title')).getBoundingClientRect();
+      const direction = returning ? -1 : 1;
+      root.style.setProperty('--portrait-x', direction * (end.left + end.width/2 - start.left - start.width/2) + 'px');
+      root.style.setProperty('--portrait-y', direction * (end.top + end.height/2 - start.top - start.height/2) + 'px');
+    }
+  });
+  activeTransition = transition;
+  transition.ready.then(() => {
+    if (activeTransition !== transition) return;
+    parts.forEach((element, index) => {
+      const row = Number(element.style.getPropertyValue('--row'));
+      const delay = returning ? [125,70,55,30,5,70][index]
+        : index < 4 ? [205,160,160,205][index] : 170 - row * 32;
+      root.animate([{opacity:0, transform:'translateY(16px)'}, {opacity:1, transform:'translateY(0)'}], {
+        pseudoElement:'::view-transition-old(depart-' + index + ')',
+        duration:returning ? 390 : 380, delay, direction:'reverse',
+        easing:'cubic-bezier(.22,.78,.2,1)', fill:'both'
+      });
+    });
+  }).catch(() => {});
+
   transition.finished.finally(() => {
-    if (chosen) chosen.style.viewTransitionName = '';
-    delete document.documentElement.dataset.flow;
+    parts.forEach(element => element.style.viewTransitionName = '');
+    if (portrait) portrait.style.viewTransitionName = '';
+    if (activeTransition !== transition) return;
+    activeTransition = null;
+    delete root.dataset.flow;
+    root.style.removeProperty('--portrait-x');
+    root.style.removeProperty('--portrait-y');
   });
 });
 showRoute();

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A holiday wish</title>
+<link rel="stylesheet" href="wish.css">
+
+<canvas id="snow" aria-hidden="true"></canvas>
+<main>
+<a id="return" target="_parent" hidden>×</a>
+<h1 role="status"></h1>
+<p id="feedback" role="alert"></p>
+<form id="letter">
+<section>
+<header>Dear Alexander</header>
+<textarea required aria-label="Your Christmas or New Year's wish" placeholder="Write your holiday wish here…" maxlength="1000"></textarea>
+<footer>
+<button type="button" id="sign" hidden>Sign the note</button>
+</footer>
+</section>
+
+</form>
+<button id="send" form="letter" disabled>Send it <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.5"><path d="M2 9L18 2L11 18L9 11Z M9 11L18 2"/></svg></button>
+
+</main>
+<dialog aria-labelledby="title">
+<button id="cancel" aria-label="Close"><img src="wish-close.svg" alt=""></button>
+<h2 id="title">Sign the note</h2>
+<p>Draw your signature with your mouse, trackpad or finger.</p>
+<div class="drawing"><svg id="pad"></svg></div>
+<nav><button id="clear">Clear</button><button id="save" disabled>Done</button></nav>
+</dialog>
+<script src="wish.js"></script>
+</html>

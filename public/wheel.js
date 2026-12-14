@@ -130,7 +130,7 @@ export function createWheel(section, people, setPortrait) {
   return {
     park(id) {
       clearTimeout(snapTimer); scrollStart = null; drag = null;
-      move(people.findIndex(person => person.id === id),true);
+      move(id ? people.findIndex(person => person.id === id) : position,true);
     },
     resume() { paint(); }
   };

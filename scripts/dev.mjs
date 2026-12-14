@@ -31,8 +31,10 @@ createServer(async (req, res) => {
   const chunks = [];
   for await (const c of req) chunks.push(c);
   const body = ['GET', 'HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks);
-  const request = new Request(`http://localhost:${port}${req.url}`, { method: req.method, headers: req.headers, body });
-  const response = await worker.fetch(request, { BUCKET });
+  const host = req.headers.host === '127.0.0.1:' + port ? '127.0.0.1' : 'localhost';
+  const request = new Request(`http://${host}:${port}${req.url}`, { method: req.method, headers: req.headers, body });
+  const localPreview = req.headers.host === 'localhost:' + port || req.headers.host === '127.0.0.1:' + port;
+  const response = await worker.fetch(request, { BUCKET, localPreview });
   res.writeHead(response.status, Object.fromEntries(response.headers));
   res.end(Buffer.from(await response.arrayBuffer()));
-}).listen(port, () => console.log(`Dev server on http://localhost:${port}`));
+}).listen(port, '127.0.0.1', () => console.log(`Dev server on http://localhost:${port}`));
