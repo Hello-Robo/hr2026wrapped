@@ -13,6 +13,19 @@
   font-display: swap;
 }
 @font-face {
+  font-family: "Alliance No. 2";
+  src: url("./alliance-no-2-light.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./jetbrains-mono-latin-100-normal.woff2") format("woff2");
+  font-weight: 100;
+  font-display: swap;
+}
+@font-face {
   font-family: "IBM Plex Mono";
   src: url("./ibm-plex-mono-regular.ttf") format("truetype");
   font-style: normal;
@@ -204,17 +217,17 @@ body:not([data-screen="team"]) > header { display: none; }
 a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 #gate, #giving { background:white; color:black; min-height:100svh; }
 #gate { display:grid; place-items:center; padding:48px 24px; }
-#password-form { width:min(585px,100%); position:relative; min-width:0; }
+#password-form { width:min(464px,100%); position:relative; min-width:0; }
 .login-brand, .giving-brand { color:inherit; font:14px/17px var(--sans); text-decoration:none; }
 .login-brand { display:inline-block; margin-bottom:clamp(54px,10.2svh,90px); }
 #gate-title, #release-title { margin:0; font:400 clamp(36px,4.762vw,72px)/1.195 var(--sans); letter-spacing:normal; }
-#gate-title { margin-bottom:24px; font-size:clamp(32px,min(10vw,8svh),72px); }
-#password-form label, .release-copy p, .wish-progress { font:400 clamp(20px,1.852vw,28px)/1.22 var(--sans); }
-#password-form label { display:block; margin-bottom:40px; }
-#password-form :is(input,button) { display:block; width:min(100%,464px); height:64px; }
+#gate-title { margin-bottom:16px; font-size:clamp(32px,min(10vw,8svh),72px); line-height:1.05; }
+.release-copy p, .wish-progress { font:400 clamp(20px,1.852vw,28px)/1.22 var(--sans); }
+#password-form label { display:block; margin-bottom:40px; font:400 20px/1.22 var(--sans); }
+#password-form :is(input,button) { display:block; width:100%; height:64px; }
 #password { padding:0 24px; font:20px var(--sans); border:1px solid black; border-radius:12px; color:black; background:white; outline-offset:4px; }
 #password::placeholder { color:#0008; }
-#password-form button, .write-wish, #view-wrapped {
+#password-form button, .write-wish, #view-wrapped, #open-wrapped {
   background:var(--orange); color:black; border:0; border-radius:50px; text-decoration:none;
   font:14px/1 var(--mono); text-transform:uppercase; transition:transform .16s, background .16s;
 }
@@ -232,9 +245,33 @@ a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 .release-copy p { max-width:586px; width:83%; margin:0; }
 .release-copy mark { background:var(--orange); color:black; }
 .wish-progress, .recipient-row, #given-dots { display:flex; align-items:center; justify-content:space-between; }
+.recipients { margin-top:calc(-1 * var(--top)); }
+.wish-progress {
+  position:sticky; top:0; z-index:2;
+  padding-top:var(--top); background:white;
+}
+.wish-progress::after, .recipients::after {
+  content:""; pointer-events:none; right:0; left:0;
+}
+.wish-progress::after {
+  position:absolute; top:100%; height:28px;
+  background:linear-gradient(white 20%, transparent);
+}
+.recipients::after {
+  position:fixed; bottom:0; z-index:1; height:clamp(36px,7svh,60px);
+  background:linear-gradient(transparent, white);
+}
+@media(min-width:901px) {
+  .recipients::after { left:55%; }
+}
 #given-dots { gap:4px; }
 #given-dots i { width:12px; height:12px; border-radius:50%; background:#d9d9d9; }
-#given-count { color:#707070; }
+@font-face {
+  font-family:"Alliance Light";
+  src:local("Alliance No.2 Light"), local("AllianceNo.2-Light");
+  font-weight:200;
+}
+#given-count { color:#000000; font-family:"Alliance Light", var(--sans); font-weight:200; }
 #given-dots .filled { background:var(--orange); }
 #recipient-list { list-style:none; margin:clamp(32px,6svh,53px) 0 0; padding:0; }
 .recipient-row { gap:clamp(10px,1.59vw,24px); }
@@ -254,11 +291,54 @@ a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
   .release-copy { position:static; padding:0; }
   .giving-brand, .release-copy p { width:100%; }
   #release-title { font-size:clamp(36px,8vw,58px); margin:48px 0 18px; }
-  .recipients { margin-top:52px; }
+  .recipients { margin-top:0; }
+  .wish-progress { top:24px; padding-top:52px; }
+  .wish-progress::before { content:""; position:absolute; inset:-24px 0 100%; background:white; }
   #recipient-list { margin-top:28px; }
   .recipient-row + .recipient-row { margin-top:16px; }
   .recipient-row.sent + .recipient-row:not(.sent) { padding-top:16px; }
   .write-wish { width:118px; height:44px; font-size:12px; }
+}
+/* Shak's waiting screen: brand left, title right, the countdown along the bottom. */
+#giving.is-solo {
+  grid-template-columns:49.3% 1fr; grid-template-rows:auto 1fr;
+  align-items:start; padding-bottom:clamp(24px,2.646vw,72px);
+}
+#giving.is-solo .release-copy { display:contents; }
+#giving.is-solo .giving-brand { grid-column:1; grid-row:1; padding-top:.45em; }
+#giving.is-solo #release-title { grid-column:2; grid-row:1; margin:0; }
+.countdown {
+  grid-column:1 / -1; grid-row:2; align-self:end;
+  display:grid; grid-template-columns:repeat(4, 17.4vw); gap:1.3vw;
+  margin-top:48px;
+}
+.countdown[hidden] { display:none; }
+.count-tile {
+  position:relative; display:grid; grid-template-rows:1fr auto; overflow:hidden;
+  aspect-ratio:174 / 195; background:#e8e8e8;
+}
+.count-num {
+  display:flex; justify-content:center; align-items:center;
+  font:100 11.7vw/100% "JetBrains Mono", var(--mono);
+  letter-spacing:-.05em;
+  padding-top:1.2vw;
+  overflow:hidden; /* digits roll out past the tile top and in above the divider */
+}
+.count-seconds .count-num { color:var(--orange); }
+/* Let each monospaced cell include tracking, then restore the trailing space for centering. */
+.count-digit { display:grid; justify-items:center; translate:0 -8px; }
+.count-digit:last-child { margin-right:.05em; }
+.count-glyph { grid-area:1 / 1; }
+.count-label {
+  margin:0 1.1vw; padding:1.3vw 0 1.6vw; border-top:1px solid white;
+  text-align:center; font:clamp(12px,1.1vw,18px)/1.2 var(--sans);
+}
+@media(max-width:900px) {
+  #giving.is-solo { display:flex; flex-direction:column; min-height:100svh; }
+  #giving.is-solo #release-title { margin:48px 0 0; }
+  .countdown { align-self:stretch; margin-top:auto; padding-top:40px; grid-template-columns:repeat(2, 1fr); gap:10px; }
+  .count-num { font-size:min(19vw, 16svh); padding-top:10px; }
+  .count-label { margin:0 10px; padding:10px 0 12px; font-size:13px; }
 }
 @media(max-width:365px) {
   #giving { padding-inline:14px; }
@@ -271,7 +351,36 @@ a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 /* Profile: one scrolling page. The globe is pinned while panels 01 and 02
    scroll over it; sections 03–10 follow as plain blocks. */
 #workspace { position: relative; }
-body[data-screen="stage"] :is(.story-close, .story-card, .story-cue) { animation: story-in 500ms cubic-bezier(.23,1,.32,1) both; }
+body[data-screen="reveal"] { overflow:hidden; }
+body[data-screen="reveal"] :is(.story-panel, #story, #profile-wishes) { display:none; }
+#wrapped-reveal {
+  position:fixed; inset:0; z-index:3; display:flex; flex-direction:column;
+  align-items:center; justify-content:safe center; overflow:auto; padding:76px 16px;
+  color:black; text-align:center; background:rgb(255 255 255 / .48);
+  backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px);
+}
+#reveal-title { font:200 clamp(30px,min(10vw,calc(11svh - 9px)),120px)/1.02 var(--sans); letter-spacing:-.045em; margin:0; }
+#open-wrapped { flex:none; width:min(256px,80vw); height:60px; margin-top:clamp(28px,6svh,64px); }
+#open-wrapped:hover { background:#ff8028; transform:translateY(-2px); }
+#open-wrapped:disabled { cursor:wait; }
+#wrapped-reveal p { margin:16px 0 0; }
+#wrapped-reveal p:empty { display:none; }
+@media(prefers-reduced-motion:no-preference) {
+  #reveal-title, #open-wrapped { animation:story-in 520ms cubic-bezier(.23,1,.32,1) backwards; }
+  #open-wrapped { animation-delay:120ms; }
+  body[data-opening-wrapped] #wrapped-reveal {
+    animation:clear-globe 800ms cubic-bezier(.4,0,.2,1) 100ms both;
+  }
+  body[data-opening-wrapped] :is(#reveal-title, #open-wrapped) {
+    animation:fade-reveal 340ms ease-in-out both;
+  }
+  body[data-opening-wrapped] #open-wrapped { animation-duration:260ms; }
+  @keyframes fade-reveal { to { opacity:0; } }
+  @keyframes clear-globe {
+    to { background-color:rgb(255 255 255 / 0); backdrop-filter:blur(0); -webkit-backdrop-filter:blur(0); }
+  }
+}
+body[data-screen="stage"] :is(.story-brand, .story-card, .story-cue) { animation: story-in 500ms cubic-bezier(.23,1,.32,1) both; }
 @keyframes story-in { from { opacity: 0; translate: 0 12px; } }
 .story-globe { position: relative; }
 /* The globe stays pinned behind panels 01–02. The first panel is pulled up over it

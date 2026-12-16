@@ -185,6 +185,12 @@ body::before{content:"";background:url(card-texture.webp) center/cover,radial-gr
 
 #return { position:absolute; z-index:4; top:10px; left:10px; color:white; text-decoration:none; font:30px/44px Alliance,sans-serif; text-align:center; width:44px; }
 #return.complete { top:calc(50% + 50px); left:0; width:100%; font-size:16px; text-decoration:underline; }
+#return.complete[href$="/wishes"] {
+  left:50%; translate:-50% 0; width:max-content; padding:0 24px;
+  border:1px solid white; border-radius:999px; text-decoration:none;
+  transition:background-color .18s;
+}
+#return.complete[href$="/wishes"]:is(:hover,:focus-visible) { background-color:rgba(255,255,255,.12); }
 #feedback { position:absolute; top:0; z-index:3; background:#111; color:white; margin:0; max-width:75%; text-align:center; }
 #feedback:not(:empty) { padding:10px; }
 

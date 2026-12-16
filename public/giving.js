@@ -8,10 +8,18 @@ export function showGiving(access) {
   const {session, given, required, must, release, now, wishes} = access;
   const days = Math.max(0, Math.ceil((release - now) / day));
   const complete = given.length >= required && (!must || given.includes(must));
+  const solo = required === 0;
   get('release-title').textContent = wishes ? 'Your wrapped is ready.' :
+    solo && days ? 'Your wrapped will be available on Dec 22.' :
     days ? 'Your wrapped will be available on Dec 22 in ' + days + (days === 1 ? ' day.' : ' days.') :
     'Unlock your wrapped.';
+  // Nothing to give (Shak): only the release line, no instructions or wish list.
+  document.querySelector('#giving .recipients').hidden = solo;
+  get('giving').classList.toggle('is-solo', solo);
+  get('countdown').hidden = !solo || !!wishes;
+  if (solo && !wishes) startCountdown(release, now); else stopCountdown();
   const instructions = get('instructions');
+  instructions.hidden = solo;
   if (complete) {
     instructions.textContent = 'Thank you for sending your New Year’s wishes!';
   } else {
@@ -70,4 +78,87 @@ export function showGiving(access) {
     return row;
   });
   get('recipient-list').replaceChildren(...rows);
+}
+
+// Shak's waiting screen: days, hours, minutes and seconds until release, in
+// four tiles. A digit that changes drops down out of its tile as the next one
+// falls in from the top. The server's clock sets the offset, so a wrong local clock is ignored.
+const UNITS = [['Days', 86400], ['Hours', 3600], ['Minutes', 60], ['Seconds', 1]];
+let timer = 0;
+function stopCountdown() { clearTimeout(timer); timer = 0; }
+function startCountdown(release, serverNow) {
+  stopCountdown();
+  const skew = serverNow - Date.now();
+  const box = get('countdown');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const tiles = UNITS.map(([label]) => {
+    const tile = document.createElement('div');
+    tile.className = 'count-tile' + (label === 'Seconds' ? ' count-seconds' : '');
+    const num = document.createElement('span');
+    num.className = 'count-num';
+    num.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('span');
+    name.className = 'count-label';
+    name.textContent = label;
+    tile.append(num, name);
+    return {tile, num, digits: []};
+  });
+  box.replaceChildren(...tiles.map(t => t.tile));
+  const status = document.createElement('span');
+  status.className = 'sr-only';
+  box.append(status);
+
+  function setDigits(entry, text, animate) {
+    while (entry.digits.length < text.length) {
+      const slot = document.createElement('span');
+      slot.className = 'count-digit';
+      const glyph = document.createElement('span');
+      glyph.className = 'count-glyph';
+      slot.append(glyph);
+      entry.num.append(slot);
+      entry.digits.push({slot, value: ''});
+    }
+    while (entry.digits.length > text.length) entry.digits.pop().slot.remove();
+    [...text].forEach((char, i) => {
+      const digit = entry.digits[i];
+      if (digit.value === char) return;
+      const old = digit.slot.lastElementChild;
+      if (!animate || !digit.value || reduced.matches) {
+        old.textContent = char;
+      } else {
+        const glyph = document.createElement('span');
+        glyph.className = 'count-glyph';
+        glyph.textContent = char;
+        digit.slot.append(glyph);
+        // Both faces move together, then ease into a stationary, flat numeral.
+        const timing = {duration: 420, easing: 'cubic-bezier(.28,.08,.18,1)'};
+        const center = {transform: 'translateY(0) rotateX(0deg)', opacity: 1};
+        const edge = direction => ({
+          transform: `translateY(${direction * 88}%) rotateX(${direction * 65}deg)`,
+          opacity: 0
+        });
+        old.animate([center, edge(1)], timing).finished.then(() => old.remove(), () => old.remove());
+        glyph.animate([edge(-1), center], timing);
+      }
+      digit.value = char;
+    });
+  }
+  let lastMinute = -1;
+  function tick(animate) {
+    if (!box.isConnected || document.body.dataset.screen !== 'giving') { stopCountdown(); return; }
+    const remaining = release - (Date.now() + skew);
+    const seconds = Math.max(0, Math.ceil(remaining / 1000));
+    let left = seconds;
+    const parts = UNITS.map(([, size]) => { const n = Math.floor(left / size); left -= n * size; return n; });
+    parts.forEach((n, i) => setDigits(tiles[i], String(n).padStart(2, '0'), animate));
+    const minute = Math.floor(seconds / 60);
+    if (minute !== lastMinute) {
+      lastMinute = minute;
+      status.textContent = `${parts[0]} days, ${parts[1]} hours and ${parts[2]} minutes until your Wrapped opens.`;
+    }
+    // Re-align on every tick, including after a background tab resumes.
+    if (seconds > 0) timer = setTimeout(() => tick(true), remaining - (seconds - 1) * 1000);
+    else stopCountdown();
+  }
+  tick(false);
 }

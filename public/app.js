@@ -21,13 +21,15 @@ let flightProgress = 0, fly = 0, mapReady = false;
 // Behind panel 01 on wide screens the globe sits large and to the right of the
 // title; heroShift eases it there (1) from the centred password-screen globe (0).
 let heroShift = 0, shiftFrame = 0;
-const wideHero = () => document.body.dataset.screen === 'stage' && innerWidth > 760;
+const wideHero = () => innerWidth > 760 &&
+  (document.body.dataset.screen === 'stage' || document.body.hasAttribute('data-opening-wrapped'));
 function shiftGlobe(instant) {
   cancelAnimationFrame(shiftFrame);
   const from = heroShift, to = wideHero() ? 1 : 0, started = performance.now();
   if (instant || from === to || reduced.matches) { heroShift = to; shiftFrame = 0; queue(); return; }
   const step = now => {
-    const t = Math.min(1, (now - started) / 1100), eased = 1 - (1 - t) ** 3;
+    const t = Math.min(1, Math.max(0, (now - started) / 900));
+    const eased = t * t * (3 - 2 * t);
     heroShift = from + (to - from) * eased;
     drawNow(now);
     shiftFrame = t < 1 ? requestAnimationFrame(step) : 0;
@@ -356,6 +358,10 @@ async function refreshAccess() {
     const result = await send('unlock', {session:current.session}, current.session.member);
     if (access !== current || document.body.dataset.screen !== 'giving') return;
     setAccess(result);
+    if (result.wishes && !result.opened) {
+      location.hash = unlocked + '/globe';
+      return;
+    }
     renderGiving();
   } catch (error) {
     if (access === current && document.body.dataset.screen === 'giving') {
@@ -383,7 +389,7 @@ function syncGateRotation() {
   cancelAnimationFrame(rotationTimer);
   rotationTimer = 0;
   const screen = document.body.dataset.screen;
-  const drifting = screen === 'stage' && !zoomed;
+  const drifting = (screen === 'stage' || screen === 'reveal') && !zoomed;
   if (!drifting || reduced.matches || document.hidden) return;
 
   // Drift every frame rather than on a 24fps timer, so the turn is smooth.
@@ -436,8 +442,39 @@ new IntersectionObserver(([entry]) => {
   else if (entry.boundingClientRect.top > 0) flyTo(recipient, false);
 }, {threshold: .35}).observe($('#story-world'));
 
+// A sent note has already flown away. Reveal the updated list behind the snow.
+async function revealTeammates(frame, check) {
+  const row = check.closest('.recipient-row');
+  const bounds = row.getBoundingClientRect();
+  const top = $('.wish-progress').getBoundingClientRect().bottom + 32;
+  const bottom = innerHeight - 64;
+  if (bounds.top < top) window.scrollBy(0, bounds.top - top);
+  else if (bounds.bottom > bottom) window.scrollBy(0, bounds.bottom - bottom);
+
+  const ease = 'cubic-bezier(.22,.78,.2,1)';
+  frame.contentDocument.querySelector('main').animate([
+    {opacity:1, transform:'none'}, {opacity:0, transform:'translateY(-10px)'}
+  ], {duration:190, easing:'ease-in', fill:'forwards'});
+  frame.animate([{opacity:1}, {opacity:0}], {
+    delay:120, duration:340, easing:'ease-in-out', fill:'forwards'
+  });
+  document.querySelectorAll('.recipient-row').forEach((item, index) => {
+    item.animate([{opacity:0, transform:'translateY(10px)'}, {opacity:1, transform:'none'}],
+      {delay:210 + index * 22, duration:310, easing:ease, fill:'backwards'});
+  });
+  const pop = [
+    {opacity:0, transform:'scale(.65)'},
+    {opacity:1, transform:'scale(1.09)', offset:.7},
+    {opacity:1, transform:'scale(1)'}
+  ];
+  const dot = $('#given-dots').children[access.given.length - 1];
+  dot?.animate(pop, {delay:355, duration:260, easing:ease, fill:'backwards'});
+  await check.animate(pop, {delay:415, duration:270, easing:ease, fill:'backwards'}).finished.catch(() => {});
+}
+
 function showRoute() {
   navigation++;
+  document.body.removeAttribute('data-opening-wrapped');
   cancelAnimationFrame(fly);
   cancelAnimationFrame(glide);
   clearWishes();
@@ -447,7 +484,7 @@ function showRoute() {
   const previousScreen = document.body.dataset.screen;
   const mine = recipient && unlocked === id;
   if (mine && (target === 'wishes' || target === 'globe')) {
-    screen = target === 'globe' && access.wishes ? 'stage' : 'giving';
+    screen = target === 'globe' && access.wishes ? (access.opened ? 'stage' : 'reveal') : 'giving';
   } else if (recipient && target === 'wish' && unlocked && !mine) {
     screen = 'compose';
   }
@@ -456,7 +493,7 @@ function showRoute() {
   hideTip();
   clearTimeout(releaseTimer);
   if (screen !== 'stage') clearInterval(clockTimer);
-  if (!['stage','giving','compose'].includes(screen)) {
+  if (!['stage','reveal','giving','compose'].includes(screen)) {
     unlocked = null;
     access = null;
     $('#story').replaceChildren();
@@ -479,14 +516,17 @@ function showRoute() {
   giving.querySelector('.wish-origin')?.classList.remove('wish-origin');
   origin?.classList.add('wish-origin');
   document.body.toggleAttribute('data-opening-wish', !!card);
-  document.body.toggleAttribute('data-closing-wish', !!closingWish);
+  const sentWish = outgoing?.hasAttribute('data-sent');
+  document.body.toggleAttribute('data-closing-wish', !!closingWish && !sentWish);
   $('#team').hidden = screen !== 'team';
   if (!closingWish) $('#compose').replaceChildren();
   $('#compose').hidden = screen !== 'compose' && !closingWish;
   $('#gate').hidden = screen !== 'gate';
   giving.hidden = screen !== 'giving' && !fromList;
   giving.inert = screen !== 'giving' || !!closingWish;
-  $('#workspace').hidden = screen !== 'stage';
+  $('#workspace').hidden = screen !== 'stage' && screen !== 'reveal';
+  $('#wrapped-reveal').hidden = screen !== 'reveal';
+  stage.inert = screen === 'reveal';
   document.body.dataset.screen = screen;
   shiftGlobe(true);
   syncGateRotation();
@@ -507,7 +547,7 @@ function showRoute() {
   if (previousScreen === 'team') wheel.park(null);
   else if (previousScreen === 'intro') wheel.park(recipient.id);
   if (screen === 'gate') {
-    $('#gate-title').textContent = 'Welcome ' + recipient.name;
+    $('#gate-title').replaceChildren('Welcome', document.createElement('br'), recipient.name);
     $('#password-form').reset();
     $('#password-form button').disabled = false;
     $('#password-feedback').textContent = '';
@@ -520,16 +560,18 @@ function showRoute() {
     if (previousScreen === 'compose' && !closingWish) refreshAccess();
     if (closingWish && destination) {
       const version = navigation;
-      destination.classList.add('wish-origin');
+      if (!sentWish) destination.classList.add('wish-origin');
       outgoing.inert = true;
       outgoing.classList.add('opening');
-      closingWish(destination.getBoundingClientRect()).finally(() => {
+      const transition = sentWish ? revealTeammates(outgoing, destination)
+        : closingWish(destination.getBoundingClientRect());
+      transition.finally(() => {
         if (navigation !== version) return;
         outgoing.remove();
         $('#compose').hidden = true;
         document.body.removeAttribute('data-closing-wish');
         giving.inert = false;
-        destination.focus({preventScroll:true});
+        (sentWish ? $('#given-count') : destination).focus({preventScroll:true});
         refreshAccess();
       });
     } else {
@@ -557,6 +599,7 @@ function showRoute() {
           if (!result.saved) throw new Error('Please try again.');
           if (navigation !== version) return;
           if (!access.given.includes(id)) access.given.push(id);
+          frame.dataset.sent = '';
         }
       });
       if (card) {
@@ -571,16 +614,26 @@ function showRoute() {
     };
     $('#compose').append(frame);
   } else {
-    longitude = worldView.lon;
-    latitude = worldView.lat;
+    if (previousScreen !== 'reveal') {
+      longitude = worldView.lon;
+      latitude = worldView.lat;
+    }
     flightProgress = 0;
     measure();
     loadMap().then(() => { mapReady = true; queue(); }).catch(() => {});
-    showProfile({...recipient, ...access.profile});
     document.title = recipient.name + ' Robo Wrapped 2026';
     zoomed = false;
     syncGateRotation();
-    $('#employee').focus({preventScroll:true});
+    if (screen === 'reveal') {
+      back.dataset.tone = '';
+      $('#reveal-title span').textContent = recipient.name;
+      $('#wrapped-reveal p').textContent = '';
+      $('#open-wrapped').disabled = false;
+      $('#open-wrapped').focus({preventScroll:true});
+    } else {
+      showProfile({...recipient, ...access.profile});
+      $('#employee').focus({preventScroll:true});
+    }
   }
   if (!fromList) window.scrollTo(0,0);
 }
@@ -593,6 +646,30 @@ async function send(action, data, member = recipient.id) {
   if (!response.ok) throw new Error(result.error || 'Please try again.');
   return result;
 }
+
+$('#open-wrapped').onclick = async event => {
+  const button = event.currentTarget;
+  const version = navigation;
+  button.disabled = true;
+  $('#wrapped-reveal p').textContent = '';
+  try {
+    const result = await send('unlock', {session:access.session, open:true, preview:access.preview});
+    if (navigation !== version) return;
+    if (!result.opened) throw new Error('Please try again.');
+    access.opened = true;
+    if (!reduced.matches) {
+      document.body.setAttribute('data-opening-wrapped', '');
+      shiftGlobe(false);
+      const animations = $('#wrapped-reveal').getAnimations({subtree:true});
+      await Promise.allSettled(animations.map(animation => animation.finished));
+    }
+    if (navigation === version) showRoute();
+  } catch (error) {
+    if (navigation !== version) return;
+    button.disabled = false;
+    $('#wrapped-reveal p').textContent = error.message;
+  }
+};
 
 $('#preview-wrapped').onclick = async event => {
   const button = event.currentTarget;
@@ -621,7 +698,7 @@ $('#password-form').addEventListener('submit',async event=>{
     const result = await send('unlock',{password:$('#password').value});
     if (navigation !== version) return;
     setAccess(result);
-    location.hash = person.id+'/wishes';
+    location.hash = person.id + (result.wishes ? '/globe' : '/wishes');
   } catch (error) {
     if (navigation !== version) return;
     $('#password-feedback').textContent = error.message;

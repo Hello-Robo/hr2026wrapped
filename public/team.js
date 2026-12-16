@@ -1,5 +1,6 @@
 // Public roster for the wheel, globe, and wish list. Wrapped content is loaded by the server.
-export const people = [
+// "hidden": true keeps someone off all of them.
+const roster = [
   {
     "id": "daria",
     "name": "Daria",
@@ -62,6 +63,7 @@ export const people = [
   },
   {
     "id": "jessica",
+    "hidden": true,
     "name": "Jessica",
     "portrait": "jessica.webp",
     "city": "Los Angeles",
@@ -81,3 +83,5 @@ export const people = [
     "timeZone": "America/New_York"
   }
 ];
+
+export const people = roster.filter(person => !person.hidden);

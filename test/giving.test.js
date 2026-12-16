@@ -40,14 +40,14 @@ test('release and distinct recipients are both required',async t=>{
   assert.ok(ready.profile.closing);
 });
 
-test('Shak needs three others, everyone else must include Shak',async t=>{
-  t.mock.method(Date,'now',()=>release);
+test('Shak waits for release only, everyone else must include Shak',async t=>{
+  t.mock.method(Date,'now',()=>release-1);
   const {login,send,post}=fixture();
-  const {session}=await login('shak');
-  for (const to of ['alex','hanna']) await send(session,to);
   assert.equal((await login('shak')).wishes,null);
-  await send(session,'olya');
-  assert.deepEqual((await login('shak')).wishes,[]);
+  Date.now.mock.mockImplementation(()=>release);
+  const shak=await login('shak');
+  assert.equal(shak.required,0);
+  assert.deepEqual(shak.wishes,[]);
   const daria=(await login('daria')).session;
   for (const to of ['alex','hanna','olya','vlad']) await send(daria,to);
   assert.equal((await login('daria')).profile,null);
@@ -72,4 +72,29 @@ test('only a signed-in local preview can skip the release and wish requirements'
     assert.equal((await post('shak','unlock',{session,preview:true})).status,403);
     assert.equal((await post('daria','unlock',{preview:true})).status,401);
   }
+});
+
+test('local previews replay the reveal while eligible members open it once', async t => {
+  t.mock.method(Date, 'now', () => release - 1);
+  const {login, send, post} = fixture(true);
+  const {session} = await login('daria');
+  const open = (preview = false) => post('daria', 'unlock', {session, open:true, preview});
+  assert.equal((await open()).status, 403);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const preview = await (await post('daria', 'unlock', {session, preview:true})).json();
+    assert.equal(preview.opened, false);
+    assert.equal((await (await open(true)).json()).opened, true);
+  }
+  for (const to of ['shak','alex','hanna','olya']) await send(session, to);
+  assert.equal((await open()).status, 403);
+  Date.now.mock.mockImplementation(() => release);
+  assert.equal((await login('daria')).opened, false);
+  assert.equal((await login('daria')).opened, false);
+  assert.equal((await post('hanna', 'unlock', {session, open:true})).status, 403);
+  assert.equal((await open()).status, 200);
+  assert.equal((await login('daria')).opened, true);
+  const other = await login('hanna');
+  assert.equal((await post('hanna','unlock',{session:other.session,open:true})).status,403);
+  for (const to of ['shak','alex','daria','olya']) await send(other.session, to);
+  assert.equal((await login('hanna')).opened, false);
 });
