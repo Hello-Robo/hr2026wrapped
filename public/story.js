@@ -997,6 +997,7 @@ export function renderStory(root, person, people, setPortrait) {
     collaborators(person, people, setPortrait),
     slack(person),
     archetype(person),
-    closing(person)
+    // `closing: false` drops the orange closing disc, so the page goes straight to the wishes.
+    ...(person.closing === false ? [] : [closing(person)])
   );
 }

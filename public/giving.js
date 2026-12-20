@@ -28,7 +28,8 @@ export function showGiving(access) {
     instructions.replaceChildren("To unlock your wrapped, leave a New Year's note for ", highlight, ' teammates.');
   }
   document.querySelector('.giving-back').href = '#' + session.member;
-  get('preview-wrapped').hidden = !access.preview || !['localhost','127.0.0.1'].includes(location.hostname);
+  // The server only offers a preview on the local dev server or to early-access members.
+  get('preview-wrapped').hidden = !access.preview;
   get('view-wrapped').hidden = !wishes;
   get('view-wrapped').href = '#' + session.member + '/globe';
   get('given-count').textContent = given.length + (given.length === 1 ? ' wish given' : ' wishes given');
