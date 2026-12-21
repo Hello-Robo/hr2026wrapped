@@ -5,11 +5,11 @@ const day = 86400000;
 
 // December in New York is UTC-5. Count calendar days, not 24-hour intervals.
 export function showGiving(access) {
-  const {session, given, required, must, release, now, wishes} = access;
+  const {session, given, editable = [], required, must, release, now, wishes} = access;
   const days = Math.max(0, Math.ceil((release - now) / day));
   const complete = given.length >= required && (!must || given.includes(must));
   const solo = required === 0;
-  get('release-title').textContent = wishes ? 'Your wrapped is ready.' :
+  get('release-title').textContent = wishes ? 'Your wrapped is ready, ' + people.find(person => person.id === session.member).name :
     solo && days ? 'Your wrapped will be available on Dec 22.' :
     days ? 'Your wrapped will be available on Dec 22 in ' + days + (days === 1 ? ' day.' : ' days.') :
     'Unlock your wrapped.';
@@ -63,19 +63,28 @@ export function showGiving(access) {
       name.append(label);
     }
     const action = document.createElement(done ? 'span' : 'a');
-    action.dataset.to = person.id;
+    let edit;
     if (done) {
       action.className = 'wish-check';
       action.textContent = '✓';
       action.setAttribute('role','img');
       action.setAttribute('aria-label','Wish sent to ' + person.name);
+      if (editable.includes(person.id)) {
+        edit = document.createElement('a');
+        edit.className = 'edit-wish';
+        edit.href = '#' + person.id + '/edit';
+        edit.textContent = 'Edit wish';
+        edit.setAttribute('aria-label','Edit wish for ' + person.name);
+      }
     } else {
       action.className = 'write-wish';
       action.href = '#' + person.id + '/wish';
       action.textContent = 'Write a wish';
       action.setAttribute('aria-label','Write a wish for ' + person.name);
     }
-    row.append(photo, name, action);
+    // The letter opens from, and closes back into, whichever control carries data-to.
+    (edit || action).dataset.to = person.id;
+    row.append(photo, name, ...(edit ? [edit] : []), action);
     return row;
   });
   get('recipient-list').replaceChildren(...rows);

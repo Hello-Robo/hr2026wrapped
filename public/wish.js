@@ -9,7 +9,7 @@ const send = get('#send');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let pointer, path, previous;
 let signatureReady = false;
-let deliver;
+let deliver, editing = false;
 const back = get('#return');
 const feedback = get('#feedback');
 // The standalone preview has no recipient. Only the app supplies delivery.
@@ -22,10 +22,42 @@ if (window.parent !== window) {
     back.setAttribute('aria-label', options.backLabel);
     back.hidden = false;
     form.hidden = false;
+    if (options.wish) showSent(options.wish);
+    if (options.error) {
+      form.hidden = true;
+      feedback.textContent = options.error;
+      back.focus();
+      return;
+    }
     note.focus({preventScroll:true});
     window.closeToCard = card => animateCard(card, true);
     if (options.card) return animateCard(options.card);
   };
+}
+
+// Editing starts from the sent text and signature; either can be changed.
+function showSent(wish) {
+  editing = true;
+  note.value = wish.text;
+  send.firstChild.textContent = 'Save changes ';
+  const signature = pad.cloneNode(false);
+  signature.removeAttribute('id');
+  for (const d of wish.signature) signature.append(stroke(d));
+  sign.replaceChildren(signature);
+  sign.setAttribute('aria-label','Sign the note again');
+  signatureReady = true;
+  validate();
+  const {x,y,width,height} = signature.getBBox();
+  signature.setAttribute('viewBox', [x-6,y-6,width+12,height+12].join(' '));
+}
+function stroke(d) {
+  const line = document.createElementNS(pad.namespaceURI, 'path');
+  line.setAttribute('d', d);
+  line.setAttribute('fill', 'none');
+  line.setAttribute('stroke', 'currentColor');
+  line.setAttribute('stroke-width', '2.5');
+  line.setAttribute('stroke-linecap', 'round');
+  return line;
 }
 
 // The iframe fills the viewport, so the card and letter share coordinates.
@@ -90,12 +122,7 @@ pad.onpointerdown = event => {
   pointer = event.pointerId;
   pad.setPointerCapture(pointer);
   previous = position(event);
-  path = document.createElementNS(pad.namespaceURI, 'path');
-  path.setAttribute('d', 'M' + previous + 'l.1 0');
-  path.setAttribute('fill', 'none');
-  path.setAttribute('stroke', 'currentColor');
-  path.setAttribute('stroke-width', '2.5');
-  path.setAttribute('stroke-linecap', 'round');
+  path = stroke('M' + previous + 'l.1 0');
   pad.append(path);
 };
 pad.onpointermove = event => {
@@ -167,7 +194,7 @@ form.onsubmit = async event => {
   form.inert = true;
   if (deliver) {
     send.disabled = true;
-    feedback.textContent = 'Sending…';
+    feedback.textContent = editing ? 'Saving…' : 'Sending…';
     try {
       const signature = [...sign.querySelectorAll('path')].map(path =>
         path.getAttribute('d').replace(/\d+\.\d+/g, n => String(Math.round(Number(n)*10)/10))
@@ -177,7 +204,7 @@ form.onsubmit = async event => {
     } catch (error) {
       form.inert = false;
       validate();
-      feedback.textContent = error.message || 'Couldn’t send your wish. Please try again.';
+      feedback.textContent = error.message || (editing ? 'Couldn’t save your wish. Please try again.' : 'Couldn’t send your wish. Please try again.');
       return;
     }
   }
@@ -188,7 +215,7 @@ form.onsubmit = async event => {
   }
   form.hidden = true;
   const title = get('h1');
-  title.textContent = 'The wish is sent. Thank you';
+  title.textContent = editing ? 'The wish is updated. Thank you' : 'The wish is sent. Thank you';
   if (deliver) {
     back.classList.add('complete');
     back.textContent = back.getAttribute('aria-label');

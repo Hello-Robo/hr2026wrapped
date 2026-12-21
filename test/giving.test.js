@@ -98,3 +98,37 @@ test('local previews replay the reveal while eligible members open it once', asy
   for (const to of ['shak','alex','daria','olya']) await send(other.session, to);
   assert.equal((await login('hanna')).opened, false);
 });
+
+test('a sender can reopen and edit only their own sent wish', async t => {
+  t.mock.method(Date,'now',()=>release);
+  const {login,send,store,post} = fixture();
+  const daria = await login('daria'), hanna = await login('hanna');
+  const signature = ['M2,2l0.1 0Q2,2 5,5'];
+  const read = async session => post('shak','sent',{session});
+  assert.equal((await read(daria.session)).status, 404);
+  await send(daria.session,'shak');
+  await send(hanna.session,'shak');
+  assert.deepEqual((await login('daria')).editable, ['shak']);
+  const before = await (await read(daria.session)).json();
+  assert.equal(before.text, 'Cheers!');
+
+  // An ID in an edit request is ignored: Hanna's note must survive.
+  const other = (await store.read('given/2026/hanna/shak')).id;
+  const mine = (await store.read('given/2026/daria/shak')).id;
+  const {createdAt} = await store.read('wishes/shak/'+mine);
+  const edit = await post('shak','wish',{session:daria.session,edit:true,id:other,text:'Edited',signature});
+  assert.equal(edit.status, 201);
+  assert.deepEqual(await store.read('wishes/shak/'+mine), {text:'Edited',signature,createdAt});
+  assert.equal((await store.read('wishes/shak/'+other)).text, 'Cheers!');
+  assert.equal((await login('shak')).wishes.length, 2);
+  assert.equal((await login('daria')).given.length, 1);
+  assert.equal((await post('shak','sent',{})).status, 401);
+});
+
+test('wishes sent before editing existed still count but cannot be edited', async () => {
+  const {login,store,post} = fixture();
+  await store.write('given/2026/daria/shak',{sent:true});
+  const {session,given,editable} = await login('daria');
+  assert.deepEqual([given,editable], [['shak'],[]]);
+  assert.equal((await post('shak','wish',{session,edit:true,text:'x',signature:['M1,1Q1,1 4,4']})).status, 404);
+});

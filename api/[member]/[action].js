@@ -1,4 +1,4 @@
-// POST /api/<member>/unlock and /api/<member>/wish
+// POST /api/<member>/unlock, /api/<member>/wish and /api/<member>/sent
 import { handleWishRequest } from '../../lib/wishes.js';
 import { blobStore } from '../../lib/blob-store.js';
 

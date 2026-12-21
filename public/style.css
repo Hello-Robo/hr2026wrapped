@@ -227,7 +227,7 @@ a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 #password-form :is(input,button) { display:block; width:100%; height:64px; }
 #password { padding:0 24px; font:20px var(--sans); border:1px solid black; border-radius:12px; color:black; background:white; outline-offset:4px; }
 #password::placeholder { color:#0008; }
-#password-form button, .write-wish, #view-wrapped, #open-wrapped {
+#password-form button, .write-wish, .edit-wish, #view-wrapped {
   background:var(--orange); color:black; border:0; border-radius:50px; text-decoration:none;
   font:14px/1 var(--mono); text-transform:uppercase; transition:transform .16s, background .16s;
 }
@@ -280,11 +280,13 @@ a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 .recipient-photo { width:clamp(54px,6.35vw,96px); aspect-ratio:1; border-radius:50%; object-fit:cover; filter:grayscale(1); }
 .recipient-name { flex:1; font:clamp(22px,2.38vw,36px)/1.2 var(--sans); }
 .recipient-name small { display:block; font:14px/1.2 var(--sans); margin-top:7px; color:#d20a02; }
-.write-wish, #view-wrapped { display:inline-grid; place-items:center; width:clamp(132px,10.58vw,160px); height:48px; }
+.write-wish, .edit-wish, #view-wrapped { display:inline-grid; place-items:center; width:clamp(132px,10.58vw,160px); height:48px; }
 #view-wrapped { width:220px; margin-top:28px; }
-.wish-check { display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:#e6e6e6; font-size:14px; }
+.edit-wish { background:#e6e6e6; }
+.wish-check { flex:none; display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:#e6e6e6; font-size:14px; }
 @media(hover:hover) {
   :is(#password-form button, .write-wish, #view-wrapped):hover { transform:translateY(-2px); background:#ff8028; }
+  .edit-wish:hover { transform:translateY(-2px); background:#d9d9d9; }
 }
 @media(max-width:900px) {
   #giving { display:block; padding:36px 22px 60px; }
@@ -298,6 +300,7 @@ a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
   .recipient-row + .recipient-row { margin-top:16px; }
   .recipient-row.sent + .recipient-row:not(.sent) { padding-top:16px; }
   .write-wish { width:118px; height:44px; font-size:12px; }
+  .edit-wish { width:96px; height:44px; font-size:12px; }
 }
 /* Shak's waiting screen: brand left, title right, the countdown along the bottom. */
 #giving.is-solo {
@@ -307,6 +310,7 @@ a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 #giving.is-solo .release-copy { display:contents; }
 #giving.is-solo .giving-brand { grid-column:1; grid-row:1; padding-top:.45em; }
 #giving.is-solo #release-title { grid-column:2; grid-row:1; margin:0; }
+#giving.is-solo #view-wrapped { grid-column:2; grid-row:2; }
 .countdown {
   grid-column:1 / -1; grid-row:2; align-self:end;
   display:grid; grid-template-columns:repeat(4, 17.4vw); gap:1.3vw;
@@ -334,7 +338,7 @@ a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
   text-align:center; font:clamp(12px,1.1vw,18px)/1.2 var(--sans);
 }
 @media(max-width:900px) {
-  #giving.is-solo { display:flex; flex-direction:column; min-height:100svh; }
+  #giving.is-solo { display:flex; flex-direction:column; justify-content:flex-start; min-height:100svh; }
   #giving.is-solo #release-title { margin:48px 0 0; }
   .countdown { align-self:stretch; margin-top:auto; padding-top:40px; grid-template-columns:repeat(2, 1fr); gap:10px; }
   .count-num { font-size:min(19vw, 16svh); padding-top:10px; }
@@ -345,41 +349,13 @@ a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
   .recipient-photo { width:42px; }
   .recipient-name { font-size:19px; }
   .write-wish { width:104px; }
+  .edit-wish { width:84px; }
 }
 #stage { width: 100%; overflow: hidden; }
 
 /* Profile: one scrolling page. The globe is pinned while panels 01 and 02
    scroll over it; sections 03–10 follow as plain blocks. */
 #workspace { position: relative; }
-body[data-screen="reveal"] { overflow:hidden; }
-body[data-screen="reveal"] :is(.story-panel, #story, #profile-wishes) { display:none; }
-#wrapped-reveal {
-  position:fixed; inset:0; z-index:3; display:flex; flex-direction:column;
-  align-items:center; justify-content:safe center; overflow:auto; padding:76px 16px;
-  color:black; text-align:center; background:rgb(255 255 255 / .48);
-  backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px);
-}
-#reveal-title { font:200 clamp(30px,min(10vw,calc(11svh - 9px)),120px)/1.02 var(--sans); letter-spacing:-.045em; margin:0; }
-#open-wrapped { flex:none; width:min(256px,80vw); height:60px; margin-top:clamp(28px,6svh,64px); }
-#open-wrapped:hover { background:#ff8028; transform:translateY(-2px); }
-#open-wrapped:disabled { cursor:wait; }
-#wrapped-reveal p { margin:16px 0 0; }
-#wrapped-reveal p:empty { display:none; }
-@media(prefers-reduced-motion:no-preference) {
-  #reveal-title, #open-wrapped { animation:story-in 520ms cubic-bezier(.23,1,.32,1) backwards; }
-  #open-wrapped { animation-delay:120ms; }
-  body[data-opening-wrapped] #wrapped-reveal {
-    animation:clear-globe 800ms cubic-bezier(.4,0,.2,1) 100ms both;
-  }
-  body[data-opening-wrapped] :is(#reveal-title, #open-wrapped) {
-    animation:fade-reveal 340ms ease-in-out both;
-  }
-  body[data-opening-wrapped] #open-wrapped { animation-duration:260ms; }
-  @keyframes fade-reveal { to { opacity:0; } }
-  @keyframes clear-globe {
-    to { background-color:rgb(255 255 255 / 0); backdrop-filter:blur(0); -webkit-backdrop-filter:blur(0); }
-  }
-}
 body[data-screen="stage"] :is(.story-brand, .story-card, .story-cue) { animation: story-in 500ms cubic-bezier(.23,1,.32,1) both; }
 @keyframes story-in { from { opacity: 0; translate: 0 12px; } }
 .story-globe { position: relative; }
@@ -1025,6 +1001,15 @@ html[data-flow="to-password"]::view-transition-group(edition) {
   animation-timing-function:cubic-bezier(.8,0,.78,.22);
   animation-fill-mode:both;
 }
+
+/* Into the Wrapped: the list lifts away, the globe swells in and glides to its
+   place (shiftGlobe), and the title follows. */
+html[data-flow="to-wrapped"] { background:var(--paper); }
+html[data-flow="to-wrapped"]::view-transition-old(root) { animation:320ms ease-in both sign-in-out; }
+html[data-flow="to-wrapped"]::view-transition-new(root) { animation:900ms var(--arrive) 180ms both globe-swell; }
+@keyframes globe-swell { from { opacity:0; transform:scale(.9); } }
+/* Only timings change: swapping the animation itself would replay it when the flow ends. */
+html[data-flow="to-wrapped"] :is(.story-brand,.story-card,.story-cue) { animation-duration:620ms; animation-delay:400ms; }
 
 #compose iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: black; z-index: 100; }
 #paper-text svg { display:block; width:45%; height:clamp(50px,9vh,108px); margin:16px 0 0 auto; }

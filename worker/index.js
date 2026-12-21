@@ -19,7 +19,7 @@ function bucketStore(bucket) {
 export default {
   async fetch(request,env) {
     const path = new URL(request.url).pathname;
-    const match = path.match(/^\/api\/([a-z]+)\/(unlock|wish)$/);
+    const match = path.match(/^\/api\/([a-z]+)\/(unlock|wish|sent)$/);
     if (match) {
       try { return await handleWishRequest(request,{store:bucketStore(env.BUCKET),verifiers,profiles,localPreview:env.localPreview === true}); }
       catch { return json({error:'Couldn’t connect. Please try again.'},503); }

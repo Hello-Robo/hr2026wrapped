@@ -22,7 +22,7 @@ let flightProgress = 0, fly = 0, mapReady = false;
 // title; heroShift eases it there (1) from the centred password-screen globe (0).
 let heroShift = 0, shiftFrame = 0;
 const wideHero = () => innerWidth > 760 &&
-  (document.body.dataset.screen === 'stage' || document.body.hasAttribute('data-opening-wrapped'));
+  document.body.dataset.screen === 'stage';
 function shiftGlobe(instant) {
   cancelAnimationFrame(shiftFrame);
   const from = heroShift, to = wideHero() ? 1 : 0, started = performance.now();
@@ -358,10 +358,7 @@ async function refreshAccess() {
     const result = await send('unlock', {session:current.session}, current.session.member);
     if (access !== current || document.body.dataset.screen !== 'giving') return;
     setAccess(result);
-    if (result.wishes && !result.opened) {
-      location.hash = unlocked + '/globe';
-      return;
-    }
+    // Once unlocked, the list stays put and offers an Enter button.
     renderGiving();
   } catch (error) {
     if (access === current && document.body.dataset.screen === 'giving') {
@@ -389,7 +386,7 @@ function syncGateRotation() {
   cancelAnimationFrame(rotationTimer);
   rotationTimer = 0;
   const screen = document.body.dataset.screen;
-  const drifting = (screen === 'stage' || screen === 'reveal') && !zoomed;
+  const drifting = screen === 'stage' && !zoomed;
   if (!drifting || reduced.matches || document.hidden) return;
 
   // Drift every frame rather than on a 24fps timer, so the turn is smooth.
@@ -443,8 +440,9 @@ new IntersectionObserver(([entry]) => {
 }, {threshold: .35}).observe($('#story-world'));
 
 // A sent note has already flown away. Reveal the updated list behind the snow.
-async function revealTeammates(frame, check) {
-  const row = check.closest('.recipient-row');
+async function revealTeammates(frame, destination) {
+  const row = destination.closest('.recipient-row');
+  const check = row.querySelector('.wish-check');
   const bounds = row.getBoundingClientRect();
   const top = $('.wish-progress').getBoundingClientRect().bottom + 32;
   const bottom = innerHeight - 64;
@@ -467,14 +465,14 @@ async function revealTeammates(frame, check) {
     {opacity:1, transform:'scale(1.09)', offset:.7},
     {opacity:1, transform:'scale(1)'}
   ];
-  const dot = $('#given-dots').children[access.given.length - 1];
-  dot?.animate(pop, {delay:355, duration:260, easing:ease, fill:'backwards'});
+  // An edit adds no wish, so no dot fills.
+  const dot = !('edited' in frame.dataset) && $('#given-dots').children[access.given.length - 1];
+  if (dot) dot.animate(pop, {delay:355, duration:260, easing:ease, fill:'backwards'});
   await check.animate(pop, {delay:415, duration:270, easing:ease, fill:'backwards'}).finished.catch(() => {});
 }
 
 function showRoute() {
   navigation++;
-  document.body.removeAttribute('data-opening-wrapped');
   cancelAnimationFrame(fly);
   cancelAnimationFrame(glide);
   clearWishes();
@@ -484,8 +482,9 @@ function showRoute() {
   const previousScreen = document.body.dataset.screen;
   const mine = recipient && unlocked === id;
   if (mine && (target === 'wishes' || target === 'globe')) {
-    screen = target === 'globe' && access.wishes ? (access.opened ? 'stage' : 'reveal') : 'giving';
-  } else if (recipient && target === 'wish' && unlocked && !mine) {
+    screen = target === 'globe' && access.wishes ? 'stage' : 'giving';
+  } else if (recipient && unlocked && !mine &&
+      (target === 'wish' || (target === 'edit' && access.editable?.includes(id)))) {
     screen = 'compose';
   }
   if (screen === 'giving' && target !== 'wishes') history.replaceState(null,'','#'+id+'/wishes');
@@ -493,7 +492,7 @@ function showRoute() {
   hideTip();
   clearTimeout(releaseTimer);
   if (screen !== 'stage') clearInterval(clockTimer);
-  if (!['stage','reveal','giving','compose'].includes(screen)) {
+  if (!['stage','giving','compose'].includes(screen)) {
     unlocked = null;
     access = null;
     $('#story').replaceChildren();
@@ -524,11 +523,12 @@ function showRoute() {
   $('#gate').hidden = screen !== 'gate';
   giving.hidden = screen !== 'giving' && !fromList;
   giving.inert = screen !== 'giving' || !!closingWish;
-  $('#workspace').hidden = screen !== 'stage' && screen !== 'reveal';
-  $('#wrapped-reveal').hidden = screen !== 'reveal';
-  stage.inert = screen === 'reveal';
+  $('#workspace').hidden = screen !== 'stage';
   document.body.dataset.screen = screen;
-  shiftGlobe(true);
+  // On the way into the Wrapped the globe starts centred, then glides beside the title.
+  const entering = screen === 'stage' && ['giving','gate'].includes(previousScreen);
+  if (entering) heroShift = 0;
+  shiftGlobe(!entering);
   syncGateRotation();
   document.title = (recipient ? recipient.name + ' · ' : '') + 'Hello Robo Wrapped 2026';
   if (screen === 'intro') { intro.play(); return; }
@@ -582,30 +582,39 @@ function showRoute() {
     const frame = document.createElement('iframe');
     if (card) frame.style.opacity = '0';
     frame.dataset.person = id;
-    frame.title = 'Write a wish for ' + recipient.name;
+    const editing = target === 'edit';
+    frame.title = (editing ? 'Edit your wish for ' : 'Write a wish for ') + recipient.name;
     frame.src = './wish.html';
     const version = navigation;
     const wishId = crypto.randomUUID();
-    frame.onload = () => {
+    // Fetch the sent note while the letter loads. A failure is shown in place of the letter.
+    const sent = editing
+      ? send('sent', {session:access.session}).then(wish => ({wish}), error => ({error:error.message}))
+      : {};
+    frame.onload = async () => {
+      const {wish, error} = await sent;
       if (navigation !== version) return;
       const opened = frame.contentWindow.configureWish({
-        card,
+        card, wish, error,
         name: recipient.name,
         back: '#' + unlocked + (fromList ? '/wishes' : '/globe'),
         backLabel: fromList ? 'Back to teammates' : 'Back to your profile',
         async deliver(text, signature) {
           if (navigation !== version) throw new Error('This page has changed.');
-          const result = await send('wish', {id:wishId, text, signature, session:access.session});
+          const result = await send('wish', {...(editing ? {edit:true} : {id:wishId}), text, signature, session:access.session});
           if (!result.saved) throw new Error('Please try again.');
           if (navigation !== version) return;
           if (!access.given.includes(id)) access.given.push(id);
+          access.editable ??= [];
+          if (!access.editable.includes(id)) access.editable.push(id);
+          if (editing) frame.dataset.edited = '';
           frame.dataset.sent = '';
         }
       });
       if (card) {
         frame.style.opacity = '';
         frame.classList.add('opening');
-        opened.finally(() => {
+        Promise.resolve(opened).finally(() => {
           if (navigation !== version) return;
           origin.classList.remove('wish-origin');
           document.body.removeAttribute('data-opening-wish');
@@ -614,26 +623,16 @@ function showRoute() {
     };
     $('#compose').append(frame);
   } else {
-    if (previousScreen !== 'reveal') {
-      longitude = worldView.lon;
-      latitude = worldView.lat;
-    }
+    longitude = worldView.lon;
+    latitude = worldView.lat;
     flightProgress = 0;
     measure();
     loadMap().then(() => { mapReady = true; queue(); }).catch(() => {});
     document.title = recipient.name + ' Robo Wrapped 2026';
     zoomed = false;
     syncGateRotation();
-    if (screen === 'reveal') {
-      back.dataset.tone = '';
-      $('#reveal-title span').textContent = recipient.name;
-      $('#wrapped-reveal p').textContent = '';
-      $('#open-wrapped').disabled = false;
-      $('#open-wrapped').focus({preventScroll:true});
-    } else {
-      showProfile({...recipient, ...access.profile});
-      $('#employee').focus({preventScroll:true});
-    }
+    showProfile({...recipient, ...access.profile});
+    $('#employee').focus({preventScroll:true});
   }
   if (!fromList) window.scrollTo(0,0);
 }
@@ -646,30 +645,6 @@ async function send(action, data, member = recipient.id) {
   if (!response.ok) throw new Error(result.error || 'Please try again.');
   return result;
 }
-
-$('#open-wrapped').onclick = async event => {
-  const button = event.currentTarget;
-  const version = navigation;
-  button.disabled = true;
-  $('#wrapped-reveal p').textContent = '';
-  try {
-    const result = await send('unlock', {session:access.session, open:true, preview:access.preview});
-    if (navigation !== version) return;
-    if (!result.opened) throw new Error('Please try again.');
-    access.opened = true;
-    if (!reduced.matches) {
-      document.body.setAttribute('data-opening-wrapped', '');
-      shiftGlobe(false);
-      const animations = $('#wrapped-reveal').getAnimations({subtree:true});
-      await Promise.allSettled(animations.map(animation => animation.finished));
-    }
-    if (navigation === version) showRoute();
-  } catch (error) {
-    if (navigation !== version) return;
-    button.disabled = false;
-    $('#wrapped-reveal p').textContent = error.message;
-  }
-};
 
 $('#preview-wrapped').onclick = async event => {
   const button = event.currentTarget;
@@ -715,6 +690,7 @@ window.addEventListener('hashchange', () => {
   const flow = from === 'team' && id && !target ? 'to-gate'
     : from === 'gate' && target === 'wishes' && unlocked === id ? 'to-list'
     : from === 'giving' && id === unlocked && !target ? 'to-password'
+    : (from === 'giving' || from === 'gate') && id === unlocked && target === 'globe' && access.wishes ? 'to-wrapped'
     : from === 'gate' && id === 'team' ? 'to-team' : null;
   activeTransition?.skipTransition();
   if (!flow || !document.startViewTransition || document.hidden || reduced.matches) {
