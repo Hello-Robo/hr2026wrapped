@@ -769,13 +769,33 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
 #paper-reader::before {
   content: ""; position: absolute; inset: 0; background: #efefedee; opacity: var(--veil,1);
 }
-.paper-object { position: relative; width: min(100%,94svh); aspect-ratio: 1; }
-.paper-face { position: absolute; inset: 0; filter: drop-shadow(2px 6px 7px #0002); }
+.paper-object { position: relative; grid-area: 1 / 1; width: min(100%,94svh); aspect-ratio: 1; will-change: transform; }
+/* Only the note being read takes the pointer; the reader itself hears clicks on the others. */
+.paper-object[aria-hidden="true"] { pointer-events: none; }
+#paper-reader { touch-action: pan-y; }
+.paper-nav {
+  position: absolute; z-index: 2; bottom: calc(var(--inset) + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0;
+  display: flex; align-items: center; gap: 10px;
+}
+.paper-nav[hidden] { display: none; }
+.paper-nav button {
+  display: grid; place-items: center; width: 42px; height: 42px; padding: 0;
+  border: 1px solid #ccc; border-radius: 50%; background: #fff; transition: background .18s, opacity .18s;
+}
+.paper-nav button[aria-disabled="true"] { opacity: .4; cursor: default; }
+.paper-nav button:not([aria-disabled="true"]):hover { background: #f3f3f3; }
+.paper-nav span { min-width: 5ch; text-align: center; font: 13px var(--mono); }
+/* On a wide screen the note nearly fills the height: tuck the controls under its edge. */
+@media (min-width: 801px) {
+  .paper-nav { bottom: 1svh; }
+  .paper-nav button { width: 36px; height: 36px; }
+}
+.paper-face { position: absolute; inset: 0; background-position: 100% 100%; filter: drop-shadow(2px 6px 7px #0002); }
 @font-face { font-family: Caveat; src: url("./caveat.ttf") format("truetype"); font-display: swap; }
 .paper-ink { font-family: Caveat, cursive; color: black; position: absolute; inset: 13% 22%; display: flex; flex-direction: column; justify-content: center; }
 .paper-ink h2 { font: 400 clamp(26px, min(6vw, 5svh), 46px)/1.1 Caveat, cursive; letter-spacing: normal; margin: 0 0 .5em; }
 .paper-ink p { max-height: 80%; overflow: auto; margin: 0; font: 400 clamp(21px, min(5vw, 4svh), 36px)/1.15 Caveat, cursive; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: anywhere; }
-.paper-close { position: absolute; z-index: 1; top: var(--inset); right: var(--inset); width: 42px; height: 42px; border: 1px solid #ccc; background: #fff; border-radius: 50%; font: 24px/1 var(--sans); }
+.paper-close { position: absolute; z-index: 2; top: var(--inset); right: var(--inset); width: 42px; height: 42px; border: 1px solid #ccc; background: #fff; border-radius: 50%; display: grid; place-items: center; padding: 0; }
 @media(max-width:700px) {
   .story-close { top: 14px; right: 14px; }
   .story-panel { padding-top: 76px; }
@@ -1025,7 +1045,7 @@ html[data-flow="to-wrapped"]::view-transition-new(root) { animation:900ms var(--
 html[data-flow="to-wrapped"] :is(.story-brand,.story-card,.story-cue) { animation-duration:620ms; animation-delay:400ms; }
 
 #compose iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: black; z-index: 100; }
-#paper-text svg { display:block; width:45%; height:clamp(50px,9vh,108px); margin:16px 0 0 auto; }
+.paper-text svg { display:block; width:45%; height:clamp(50px,9vh,108px); margin:16px 0 0 auto; }
 
 #compose iframe.opening { background: transparent; }
 body[data-screen="compose"] { overflow:hidden; }

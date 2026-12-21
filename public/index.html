@@ -113,11 +113,12 @@
       </section>
     </div>
   </main>
-  <dialog id="paper-reader" aria-labelledby="paper-to">
-    <button class="paper-close" aria-label="Crumple note and close">×</button>
-    <div class="paper-object">
-      <div class="paper-face paper-sprite" aria-hidden="true"></div>
-      <div class="paper-ink"><h2 id="paper-to"></h2><p id="paper-text" tabindex="0"></p></div>
+  <dialog id="paper-reader">
+    <button class="paper-close" aria-label="Crumple note and close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4L16 16M4 16L16 4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+    <div class="paper-nav">
+      <button type="button" aria-label="Previous wish"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M12.5 4L6.5 10L12.5 16" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      <span role="status"></span>
+      <button type="button" aria-label="Next wish"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M7.5 4L13.5 10L7.5 16" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
     </div>
   </dialog>
   <script type="module" src="./app.js"></script>
