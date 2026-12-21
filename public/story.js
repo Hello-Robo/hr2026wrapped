@@ -1,4 +1,4 @@
-import { splitGlyphs, glitchIn } from './glitch.js';
+import { splitGlyphs, glitchIn, playedOnce } from './glitch.js';
 
 // Sections 03–09 of a person's Wrapped page, built from their entry in team.js.
 // Any field that is missing renders as "To be added" so the page keeps its shape.
@@ -503,7 +503,6 @@ function topTeammates(person, people, setPortrait) {
     if (mate.members) {
       photo = portraitPile(mate.members, setPortrait);
       item.drop = photo.drop;
-      item.undrop = photo.undrop;
     } else {
       photo = el('span', 'photo story-orbit-photo');
       setPortrait(photo, mate);
@@ -512,7 +511,7 @@ function topTeammates(person, people, setPortrait) {
     item.append(ring, photo, ...labels);
     list.append(item);
   });
-  orbitEntrance(list);
+  orbitEntrance(list, 'together-' + person.id);
   return list;
 }
 
@@ -589,10 +588,9 @@ function portraitPile(members, setPortrait) {
     }
     frame = requestAnimationFrame(run);
   }
-  pile.undrop = reset;
-  pile.drop = delay => {
+  pile.drop = (delay, settled = false) => {
     reset();
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (settled || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       for (let i = 0; i < 1200; i++) step();
       place();
       return;
@@ -608,23 +606,17 @@ function portraitPile(members, setPortrait) {
 
 // Once the headline has glitched in, each orbit enters in turn, biggest first:
 // its ring draws itself from 12 o'clock, the photo grows into the middle, then
-// the name, line and rank glitch along the curve into place. It plays again
-// each time the section scrolls back in. Only the thin ring's mask repaints;
+// the name, line and rank glitch along the curve into place. It plays once per
+// page load, then the orbits stay. Only the thin ring's mask repaints;
 // the photo and labels move by transform and opacity alone.
 const EASE_OUT = 'cubic-bezier(.23, 1, .32, 1)';
-function orbitEntrance(list) {
+function orbitEntrance(list, once) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   if (reduced.matches) return;
-  let playing = [];
+  if (playedOnce.has(once)) { [...list.children].forEach(item => item.drop?.(0, true)); return; }
+  const playing = [];
   list.classList.add('is-waiting');
-  const reset = () => {
-    playing.forEach(animation => animation.cancel());
-    playing = [];
-    [...list.children].forEach(item => item.undrop?.());
-    list.classList.remove('is-entering');
-  };
   const enter = () => {
-    reset();
     [...list.children].forEach((item, index) => {
       const at = index * 160;
       playing.push(item.querySelector('.story-orbit-ring').animate(
@@ -652,15 +644,11 @@ function orbitEntrance(list) {
   };
   const settled = event => {
     if (!list.isConnected) { document.removeEventListener('headline-settled', settled); return; }
-    if (event.target.contains(list)) enter();
+    if (!event.target.contains(list)) return;
+    document.removeEventListener('headline-settled', settled);
+    enter();
   };
   document.addEventListener('headline-settled', settled);
-  // Hide them again once the section is off screen, ready for the next entrance.
-  const watch = new IntersectionObserver(([entry]) => {
-    if (!list.isConnected) { watch.disconnect(); document.removeEventListener('headline-settled', settled); return; }
-    if (!entry.isIntersecting) { reset(); list.classList.add('is-waiting'); }
-  });
-  queueMicrotask(() => watch.observe(list));
 }
 
 // Mock "year" cards until team.js has a person's own.
@@ -708,7 +696,11 @@ function projects(person) {
     const column = el('div', 'story-year-column');
     const body = el('div', 'story-year-card');
     entries.forEach((entry, index) => {
-      if (index) body.append(el('span', 'story-year-dots', '•●•'));
+      if (index) {
+        const dots = el('span', 'story-year-dots');
+        dots.append(el('i'), el('i'), el('i'));
+        body.append(dots);
+      }
       body.append(el('p', 'story-year-name', entry.name), entry.note ? el('p', 'story-year-note', entry.note) : '');
     });
     const card = el('div', 'story-year-panel');
@@ -728,8 +720,8 @@ function projects(person) {
   return node;
 }
 
-// Shows as many cards as stops scrolled past; each one rises in, then its
-// type glitches in. Scrolling back hides them again.
+// Shows as many cards as stops scrolled past; each one rises in with its
+// type glitching in on the way up. Scrolling back hides them again.
 function yearReveal(node, grid) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const columns = [...grid.children];
@@ -746,7 +738,7 @@ function yearReveal(node, grid) {
       if (visible === column.classList.contains('is-shown')) return;
       column.classList.toggle('is-shown', visible);
       if (visible && !reduced.matches)
-        for (const letter of splitOnce(card)) glitchIn(letter, 720 + Math.random() * 380);
+        for (const letter of splitOnce(card)) glitchIn(letter, 260 + Math.random() * 420);
     });
     shown = next;
   };
@@ -767,6 +759,7 @@ function splitOnce(card) {
 function collaborators(person, people, setPortrait) {
   const node = section('05', 'Better together.', 'People that made your days brighter and designs prettier', topTeammates(person, people, setPortrait));
   node.classList.add('story-together');
+  node.dataset.once = 'together-' + person.id;
   return node;
 }
 

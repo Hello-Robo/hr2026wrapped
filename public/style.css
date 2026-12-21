@@ -471,31 +471,34 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
   position: relative; z-index: 1; margin: 0; padding-top: 22px; text-align: center;
   font: 400 13px var(--mono); letter-spacing: .04em; text-transform: uppercase; color: #fff;
 }
-/* Each card builds up in three beats: the white base rises from the bottom of
-   the screen, the gradient grows up out of it, then the text glitches in. */
+/* Each card arrives in one movement: the white base rises and its light grows
+   out of it on the same clock and curve, carrying the text up inside it. The
+   light is stretched from the base, so it has no edge of its own to wipe in. */
+.story-year-column { --rise: 320ms cubic-bezier(.5, 0, .8, .4); }
+.story-year-column.is-shown { --rise: 1000ms cubic-bezier(.3, .7, .1, 1); }
 .story-year-panel { position: absolute; inset: 0 0 -24px; display: flex; flex-direction: column; }
 .story-year-panel::before {
   content: ''; position: absolute; inset: 0; border-radius: 16px 16px 0 0;
   background: linear-gradient(rgb(255 255 255 / 0) 0%, rgb(255 255 255 / .18) 40%, rgb(255 255 255 / .42) 100%);
-  clip-path: inset(100% 0 0 0 round 16px 16px 0 0);
-  transition: clip-path 260ms ease-in;
-}
-.story-year-column.is-shown .story-year-panel::before {
-  clip-path: inset(0 0 0 0 round 16px 16px 0 0);
-  transition: clip-path 720ms cubic-bezier(.23, 1, .32, 1) 200ms;
+  transform: scaleY(0); transform-origin: bottom; transition: transform var(--rise);
 }
 .story-year-panel > * { position: relative; }
-.story-year-foot { translate: 0 110%; transition: translate 260ms ease-in; }
-.story-year-column.is-shown .story-year-foot { translate: none; transition: translate 520ms cubic-bezier(.23, 1, .32, 1); }
-.story-year-panel .story-year-card { opacity: 0; transition: opacity 160ms; }
-.story-year-column.is-shown .story-year-card { opacity: 1; transition: opacity 240ms 700ms; }
+/* Waits exactly at the screen's edge (the panel runs 24px past it), so it shows with the first of the light. */
+.story-year-foot { translate: 0 calc(100% - 24px); transition: translate var(--rise); }
+.story-year-panel .story-year-card { opacity: 0; translate: 0 64px; transition: translate var(--rise), opacity 160ms; }
+.story-year-column.is-shown .story-year-panel::before { transform: none; }
+.story-year-column.is-shown :is(.story-year-foot, .story-year-card) { translate: none; }
+.story-year-column.is-shown .story-year-card { opacity: 1; transition: translate var(--rise), opacity 300ms 220ms; }
 .story-year-card {
   flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
   gap: 8px; padding: 70px clamp(20px, 4vw, 90px) clamp(24px, 4svh, 40px); text-align: center;
 }
 .story-year-name { margin: 0; font: 400 clamp(28px, 3vw, 52px)/1.05 var(--sans); letter-spacing: -.01em; }
 .story-year-note { margin: 0; font-size: clamp(14px, 1.2vw, 18px); line-height: 1.3; max-width: 28ch; }
-.story-year-dots { margin: 10px 0; letter-spacing: .4em; font-size: 14px; }
+/* Drawn circles rather than typed bullets, whose centres sit at different heights. */
+.story-year-dots { display: flex; align-items: center; justify-content: center; gap: 8px; height: 18px; margin: 10px 0; }
+.story-year-dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.story-year-dots i:nth-child(2) { width: 10px; height: 10px; }
 /* The white base of each card, peeking up from the bottom of the screen. */
 .story-year-foot { flex: 0 0 clamp(56px, 9svh, 110px); border-radius: 16px 16px 0 0; background: #fff; }
 @media (max-width: 800px) {
@@ -545,6 +548,16 @@ p.story-pending { margin: 26px 0 0; font-size: clamp(18px, 1.7vw, 28px); letter-
   .story-together .story-head { align-self: stretch; width: auto; }
   .story-orbits { flex-direction: column; align-items: center; gap: 24px; }
   .story-orbit:nth-child(n) { width: min(86vw, 420px); }
+}
+/* Side by side, the section is exactly one screen: the orbits give up size when
+   the heading leaves them less room, so there is nothing to scroll inside it. */
+@media (min-width: 801px) {
+  #story > .story-together { height: 100svh; padding-block: clamp(24px, 5svh, 72px); }
+  .story-together .story-head { flex: none; }
+  .story-together .story-orbits { flex: 0 1 min(40vw, 62svh); min-height: 0; container-type: size; }
+  .story-orbit:nth-child(1) { width: min(40vw, 62svh, 100cqh); }
+  .story-orbit:nth-child(2) { width: min(32vw, 50svh, 80.6cqh); }
+  .story-orbit:nth-child(3) { width: min(24vw, 38svh, 61.3cqh); }
 }
 .story-emojis { display: flex; gap: clamp(12px, 2vw, 28px); margin: 30px 0 0; font-size: clamp(56px, 8vw, 120px); line-height: 1; }
 .story-emojis .story-pending { font-size: clamp(18px, 1.7vw, 28px); letter-spacing: -.04em; }

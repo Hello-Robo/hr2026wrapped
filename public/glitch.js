@@ -80,20 +80,33 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 // Once everything has settled, the section gets a 'headline-settled' event (it
 // bubbles), so its own animations can wait for the type to finish.
 const inView = new WeakSet();
+// A section with data-once plays its entrance a single time per page load. Leaving
+// before the type settles doesn't count, so nobody misses it by scrolling past.
+export const playedOnce = new Set();
 const seen = new IntersectionObserver(entries => {
   for (const entry of entries) {
     const section = entry.target;
     // In view once it fills a third of the screen (a section taller than the
     // screen, like 04, can never be a third visible by its own height).
     const seenEnough = entry.isIntersecting && entry.intersectionRect.height >= entry.rootBounds.height * .35;
-    if (!seenEnough) { if (!entry.isIntersecting) inView.delete(section); continue; }
+    // The neighbour of a full-screen section still touches the screen's edge, which
+    // counts as intersecting. For a one-time entrance that is already out of view.
+    const gone = !entry.isIntersecting || (section.dataset.once && entry.intersectionRect.height < 1);
+    if (!seenEnough) { if (gone) inView.delete(section); continue; }
     if (inView.has(section)) continue;
     inView.add(section);
     const letters = reduced.matches ? [] : watched.get(section) || [];
     const played = letters.map(({letter, start, spread}) =>
       glitchIn(letter, start + Math.random() * spread).finished.catch(() => {}));
     Promise.all(played).then(() => {
-      if (inView.has(section)) section.dispatchEvent(new Event('headline-settled', {bubbles: true}));
+      if (!inView.has(section)) return;
+      const once = section.dataset.once;
+      if (once) {
+        if (playedOnce.has(once)) return;
+        playedOnce.add(once);
+        seen.unobserve(section);
+      }
+      section.dispatchEvent(new Event('headline-settled', {bubbles: true}));
     });
   }
 }, {threshold: Array.from({length: 21}, (_, i) => i / 20)});
@@ -115,6 +128,6 @@ export function glitchOnView(sections, layers) {
         for (const letter of resplit(text)) letters.push({letter, start, spread});
     watched.set(section, letters);
     seen.unobserve(section);
-    seen.observe(section);
+    if (!playedOnce.has(section.dataset.once)) seen.observe(section);
   }
 }
